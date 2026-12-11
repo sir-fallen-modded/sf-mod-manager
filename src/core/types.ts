@@ -1,5 +1,7 @@
-// Shapes shared by the manager: mod manifests (as sir-fallen-sdk's sfmod builds
+// Shapes shared by the manager: mod manifests (as sf-sdk's sfmod builds
 // them), the signed index, profiles, and the loader's report.
+
+import type { OverlapReport } from "./overlap.ts";
 
 export interface AutoloadDecl {
   name: string;
@@ -102,14 +104,19 @@ export interface Profile {
   packs?: string[];
 }
 
+/** sf_report.json, written by the loader (SPEC 9.6). Every key may be missing (old loaders, a failed boot). */
 export interface BootReport {
+  format?: number;
+  edition?: string;
+  /** Core's SF API level. */
+  api?: number;
   loader?: string;
   boot?: string;
   fail?: string;
   engine?: string;
   user_dir?: string;
   boot_first?: boolean;
-  mods?: { id: string; version: string }[];
+  mods?: { id: string; version: string; type?: string; manifest?: number }[];
   gated?: string[];
   extensions?: string[];
   extension_failures?: { mod: string; script: string; why: string }[];
@@ -118,4 +125,12 @@ export interface BootReport {
   blocked_total?: number;
   blocked_calls?: string[];
   after_startup?: Record<string, unknown>;
+  chains?: Record<string, { mod: string; script: string; overrides?: string[]; replaces?: string[]; added?: string[] }[]>;
+  overlaps?: OverlapReport;
+  claims?: Record<string, string[]>;
+  reserved_actions?: Record<string, string[]>;
+  ignored_flags?: Record<string, string[]>;
+  packs?: { ok?: boolean; error?: string; applied?: { path: string; pack: string }[]; skipped?: { path: string; pack: string; why: string }[]; warnings?: string[] };
+  registrations?: Record<string, string[]>;
+  warnings?: string[];
 }

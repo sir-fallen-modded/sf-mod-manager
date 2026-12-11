@@ -578,3 +578,32 @@ dialog .actions {
   gap: 8px;
   margin-top: 20px;
 }
+
+/* --- overlap warnings (SPEC 5.4), local mods, packs --------------------------- */
+
+.tag.warn {
+  background: var(--amber);
+  color: var(--night);
+}
+.tag.bad {
+  background: var(--red);
+  color: var(--night);
+}
+.mod .overlaps {
+  margin-top: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.mod .overlaps summary {
+  cursor: pointer;
+}
+.mod .overlaps p {
+  margin-top: 4px;
+  padding-left: 14px;
+}
+.mod .overlaps p.warn {
+  color: var(--amber);
+}
+.problems p.bad {
+  color: var(--red);
+}

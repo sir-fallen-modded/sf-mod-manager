@@ -198,3 +198,23 @@ describe("override.cfg autoload plan (SPEC 6.4)", () => {
     expect(overrideCfg({ profile: "p", mods: [core] })).toContain('config/custom_user_dir_name="SirFallenModdedNext"');
   });
 });
+
+describe("last launch report lines (SPEC 9.6)", () => {
+  it("lists the loader's failure, warn/error findings, warnings and ignored flags; skips info", async () => {
+    const { reportLines } = await import("../src/core/report.ts");
+    const lines = reportLines({
+      format: 2,
+      fail: "Core failed",
+      overlaps: { format: 1, targets: {}, claims: {}, reserved_actions: {}, findings: [
+        { severity: "warn", kind: "undeclared_override", mods: ["a"], text: "A overrides x._ready without saying so." },
+        { severity: "info", kind: "shared", mods: ["a", "b"], text: "both run" },
+      ] },
+      warnings: ["something odd"],
+      packs: { warnings: ["knight.png is 32x32, the game's is 16x16"] },
+      ignored_flags: { tas: ["tas_keys"] },
+    });
+    expect(lines.map((l) => l.severity)).toEqual(["error", "warn", "warn", "warn", "info"]);
+    expect(lines.map((l) => l.text).join("\n")).not.toMatch(/both run/);
+    expect(reportLines(null)).toEqual([]);
+  });
+});

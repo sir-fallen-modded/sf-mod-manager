@@ -15,6 +15,8 @@ import { resolveProfile, isError, CORE_ID } from "../core/resolve.ts";
 import { shareCode, parseShareCode, newProfile, uniqueName, pruneGoneMods } from "../core/profiles.ts";
 import { compareVersions } from "../core/semver.ts";
 import { keyConfigured } from "../core/trust.ts";
+import { findingsFor, type OverlapReport } from "../core/overlap.ts";
+import { reportLines, type ReportLine } from "../core/report.ts";
 import type { Available, ModIndex, Profile } from "../core/types.ts";
 
 // `npm run dev` opened in a plain browser (no Tauri): sample data, so the window
@@ -55,6 +57,7 @@ const S = {
   status: "",
   busy: false,
   lastRuntime: "", // the runtime folder of the last Launch (Settings: Open runtime folder)
+  lastReport: [] as ReportLine[], // what the loader said about the last launch (Settings)
   managerUpdate: null as null | {
     version: string;
     state: "found" | "downloading" | "installing" | "failed";
@@ -178,6 +181,7 @@ async function refreshIndex(loud: boolean) {
 async function learnFromLastRun() {
   const r = await mgr.lastReport();
   S.lastRuntime = r.runtime;
+  S.lastReport = reportLines(r.report);
   if (r.report && r.buildId) await mgr.learnFromReport(r.buildId, r.report, r.planned);
 }
 
@@ -390,12 +394,14 @@ function modsPage(): string {
   const r = resolveProfile(p, S.available, buildId());
   const resolvedVer = new Map<string, string>();
   const auto = new Set<string>();
+  let overlap: OverlapReport | undefined;
   let problems = "";
   if (isError(r)) {
     problems = `<div class="problems bad">${r.errors.map((e) => `<p>${h(e)}</p>`).join("")}</div>`;
   } else {
     r.order.forEach((a) => resolvedVer.set(a.id, a.version));
     r.autoEnabled.forEach((x) => auto.add(x));
+    overlap = r.overlap;
     if (r.warnings.length) problems = `<div class="problems">${r.warnings.map((e) => `<p>${h(e)}</p>`).join("")}</div>`;
   }
   const rows = [...newest.values()]
@@ -412,6 +418,9 @@ function modsPage(): string {
       const tags = [
         isAuto && !on ? "on because another mod needs it" : "",
       ].filter(Boolean);
+      // SPEC 5.4: other mods that change the same game functions (only among mods that are on)
+      const overlaps = findingsFor(overlap, a.id).filter((f) => f.severity !== "error");
+      const warnTags = overlaps.some((f) => f.severity === "warn") ? ["Overlaps"] : [];
       return `
       <li class="mod">
         <button class="switch" role="switch" aria-checked="${on || isAuto}" aria-label="${h(a.manifest.name)}"
@@ -419,7 +428,18 @@ function modsPage(): string {
         <div class="body">
           <h3>${h(a.manifest.name)}<span class="ver">${h(ver)}</span></h3>
           ${a.manifest.description ? `<p class="desc">${h(a.manifest.description)}</p>` : ""}
-          ${tags.length ? `<div class="tags">${tags.map((t) => `<span class="tag">${t}</span>`).join("")}</div>` : ""}
+          ${
+            tags.length || warnTags.length
+              ? `<div class="tags">${tags.map((t) => `<span class="tag">${t}</span>`).join("")}${warnTags.map((t) => `<span class="tag warn">${t}</span>`).join("")}</div>`
+              : ""
+          }
+          ${
+            overlaps.length
+              ? `<details class="overlaps"><summary>Changes the same game code as other mods (${overlaps.length})</summary>${overlaps
+                  .map((f) => `<p class="${f.severity}">${h(f.text)}</p>`)
+                  .join("")}</details>`
+              : ""
+          }
           <div class="meta">
             ${needs.length ? `<span>Needs ${h(needs.join(", "))}</span>` : ""}
             <label>Version
@@ -510,6 +530,11 @@ function settingsPage(): string {
         <button class="btn" data-act="open-runtime">Open runtime folder</button>
         <button class="btn" data-act="open-logs">Open game logs</button>
       </div>
+      ${
+        S.lastReport.length
+          ? `<h2>Last launch</h2><div class="problems">${S.lastReport.map((l) => `<p class="${l.severity === "error" ? "bad" : ""}">${h(l.text)}</p>`).join("")}</div>`
+          : ""
+      }
     </section>`;
 }
 
