@@ -8,6 +8,8 @@ export interface DirEntry {
   size: number;
   /** Last write time, ms since 1970 (0 if unknown). */
   modified?: number;
+  /** A symbolic link or junction (not followed). Dev folders refuse them. */
+  isLink?: boolean;
 }
 
 export interface HttpResult {

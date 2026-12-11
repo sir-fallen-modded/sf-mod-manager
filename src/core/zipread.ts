@@ -7,6 +7,24 @@ export interface ZipEntry {
   compressedSize: number;
   size: number;
   localOffset: number;
+  /** Upper byte of "version made by": 3 = Unix (then externalAttr >>> 16 is the file mode). */
+  madeBy: number;
+  externalAttr: number;
+}
+
+/** True if the zip uses zip64 (mod zips must not, SPEC 1.6). */
+export function isZip64(buf: Uint8Array): boolean {
+  const eocd = findEocd(buf);
+  if (eocd < 0) return false;
+  if (eocd >= 20 && u32(buf, eocd - 20) === 0x07064b50) return true; // zip64 end locator
+  return u16(buf, eocd + 8) === 0xffff || u16(buf, eocd + 10) === 0xffff || u32(buf, eocd + 12) === 0xffffffff || u32(buf, eocd + 16) === 0xffffffff;
+}
+
+function findEocd(buf: Uint8Array): number {
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) {
+    if (u32(buf, i) === 0x06054b50) return i;
+  }
+  return -1;
 }
 
 function u16(b: Uint8Array, o: number): number {
@@ -17,20 +35,16 @@ function u32(b: Uint8Array, o: number): number {
 }
 
 export function listZip(buf: Uint8Array): ZipEntry[] {
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 65535); i--) {
-    if (u32(buf, i) === 0x06054b50) {
-      eocd = i;
-      break;
-    }
-  }
+  const eocd = findEocd(buf);
   if (eocd < 0) throw new Error("not a zip file");
   const count = u16(buf, eocd + 10);
   let p = u32(buf, eocd + 16);
   const out: ZipEntry[] = [];
   const dec = new TextDecoder();
   for (let k = 0; k < count; k++) {
-    if (u32(buf, p) !== 0x02014b50) throw new Error("broken zip directory");
+    if (p + 46 > buf.length || u32(buf, p) !== 0x02014b50) throw new Error("broken zip directory");
+    const madeBy = buf[p + 5];
+    const attr = u32(buf, p + 38);
     const method = u16(buf, p + 10);
     const csize = u32(buf, p + 20);
     const size = u32(buf, p + 24);
@@ -38,7 +52,7 @@ export function listZip(buf: Uint8Array): ZipEntry[] {
     const xlen = u16(buf, p + 30);
     const clen = u16(buf, p + 32);
     const off = u32(buf, p + 42);
-    out.push({ name: dec.decode(buf.subarray(p + 46, p + 46 + nlen)), method, compressedSize: csize, size, localOffset: off });
+    out.push({ name: dec.decode(buf.subarray(p + 46, p + 46 + nlen)), method, compressedSize: csize, size, localOffset: off, madeBy, externalAttr: attr });
     p += 46 + nlen + xlen + clen;
   }
   return out;

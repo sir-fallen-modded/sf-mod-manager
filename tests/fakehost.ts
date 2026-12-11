@@ -8,6 +8,8 @@ export class FakeHost implements Host {
   files = new Map<string, { path: string; data: Uint8Array; modified: number }>();
   private writeCount = 1; // each write gets a later "modified" time
   dirs = new Set<string>();
+  /** paths that list as links/junctions */
+  links = new Set<string>();
   envs: Record<string, string> = { APPDATA: "C:\\Users\\t\\AppData\\Roaming", LOCALAPPDATA: "C:\\Users\\t\\AppData\\Local" };
   registry: string | null = "C:\\Steam";
   writes: string[] = [];
@@ -47,8 +49,8 @@ export class FakeHost implements Host {
       if (!k.startsWith(p)) continue;
       const rest = k.slice(p.length);
       const i = rest.indexOf("\\");
-      if (i < 0) out.set(rest, { name: v.path.split(/[\\/]/).pop()!, isDir: false, size: v.data.length, modified: v.modified });
-      else out.set(rest.slice(0, i), { name: rest.slice(0, i), isDir: true, size: 0 });
+      if (i < 0) out.set(rest, { name: v.path.split(/[\\/]/).pop()!, isDir: false, size: v.data.length, modified: v.modified, isLink: this.links.has(p + rest) });
+      else out.set(rest.slice(0, i), { name: rest.slice(0, i), isDir: true, size: 0, isLink: this.links.has(p + rest.slice(0, i)) });
     }
     for (const d of this.dirs) {
       if (d.startsWith(p) && !d.slice(p.length).includes("\\") && d.length > p.length) {

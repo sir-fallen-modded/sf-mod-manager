@@ -10,10 +10,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { EDITION } from "../core/edition.ts";
 import { TauriHost } from "./tauri_host.ts";
-import { Manager, type GameInfo, type SaveInfo, type Settings } from "../core/manager.ts";
+import { Manager, type GameInfo, type LocalMod, type SaveInfo, type Settings } from "../core/manager.ts";
 import { resolveProfile, isError, CORE_ID } from "../core/resolve.ts";
 import { shareCode, parseShareCode, newProfile, uniqueName, pruneGoneMods } from "../core/profiles.ts";
 import { compareVersions } from "../core/semver.ts";
+import { modType } from "../core/manifest.ts";
 import { keyConfigured } from "../core/trust.ts";
 import { findingsFor, type OverlapReport } from "../core/overlap.ts";
 import { reportLines, type ReportLine } from "../core/report.ts";
@@ -36,7 +37,8 @@ const loaderFiles = Object.fromEntries(
 );
 const mgr = new Manager(host, loaderFiles, coreZip);
 document.title = EDITION.productName;
-mgr.localZips = false; // for now only the Pi's signed mods (no "add from file")
+// Mods you add yourself (a zip or a mod folder) count too, shown as "Local – not reviewed" (SPEC 8).
+mgr.localZips = true;
 
 type Tab = "home" | "mods" | "settings";
 const TABS: [Tab, string][] = [
@@ -58,6 +60,7 @@ const S = {
   busy: false,
   lastRuntime: "", // the runtime folder of the last Launch (Settings: Open runtime folder)
   lastReport: [] as ReportLine[], // what the loader said about the last launch (Settings)
+  localPaths: {} as Record<string, string>, // dev folders by mod id (Mods page)
   managerUpdate: null as null | {
     version: string;
     state: "found" | "downloading" | "installing" | "failed";
@@ -91,6 +94,38 @@ function setStatus(s: string) {
 
 // --- loading -----------------------------------------------------------------
 
+async function refreshAvailable() {
+  S.available = await mgr.available(S.index);
+  S.localPaths = Object.fromEntries((await mgr.localMods()).filter((l) => l.kind === "dev" && l.devPath).map((l) => [l.id, l.devPath!]));
+}
+
+/** The one-time warning before the first local mod (SPEC 8.2). */
+async function localWarningOk(): Promise<boolean> {
+  if (S.settings!.localWarningSeen) return true;
+  const r = await ask({
+    title: "Add a mod yourself?",
+    body: "Mods you add yourself haven't been reviewed. A mod can do anything a program on your PC can do. Only add mods from people you trust.",
+    ok: "Add it",
+  });
+  if (!r) return false;
+  S.settings = { ...S.settings!, localWarningSeen: true };
+  await mgr.saveSettings(S.settings);
+  return true;
+}
+
+/** After adding a local copy: on in this profile, using the local copy. */
+async function useLocalCopy(lm: LocalMod) {
+  const p = active();
+  if (lm.type === "pack") {
+    p.packs = [lm.id, ...(p.packs ?? []).filter((x) => x !== lm.id)];
+    p.mods[lm.id] = { ...(p.mods[lm.id] ?? { enabled: false }), source: "local" };
+  } else {
+    p.mods[lm.id] = { ...(p.mods[lm.id] ?? {}), enabled: true, source: "local" };
+  }
+  await saveProfiles();
+  await refreshAvailable();
+}
+
 async function loadAll() {
   APP_VERSION = await getVersion().catch(() => (preview ? "preview" : "?"));
   BUILD_TIME = preview ? 0 : await invoke<number>("build_info").catch(() => 0);
@@ -99,7 +134,7 @@ async function loadAll() {
   S.game = await mgr.detectGame();
   S.saves = await mgr.saveInfo();
   S.index = preview ? preview.index : await mgr.cachedIndex();
-  S.available = await mgr.available(S.index);
+  await refreshAvailable();
   await learnFromLastRun();
   S.loaded = true;
   render();
@@ -163,7 +198,7 @@ async function refreshIndex(loud: boolean) {
     S.indexError = "";
     if (loud) setStatus(`Mod list updated: ${idx.mods.length} mod version(s).`);
   }
-  S.available = await mgr.available(S.index);
+  await refreshAvailable();
   // With a fresh list, mods that exist nowhere any more (removed, or merged into
   // another mod) leave the profiles instead of blocking Launch.
   if (typeof idx !== "string") {
@@ -388,6 +423,34 @@ function newestPerId(): Map<string, Available> {
   return m;
 }
 
+const LOCAL_BADGE = "Local – not reviewed";
+
+/** The copies of a mod the profile can use: the index's and/or a local one (SPEC 8.2). */
+function copiesOf(id: string, p: Profile) {
+  const all = S.available.filter((x) => x.id === id);
+  const isLocal = (x: Available) => x.source === "local" || x.source === "dev";
+  const local = all.filter(isLocal);
+  const index = all.filter((x) => !isLocal(x));
+  const usesLocal = local.length > 0 && (p.mods[id]?.source === "local" || index.length === 0);
+  return { local, index, usesLocal, chosen: usesLocal ? local : index };
+}
+
+function localControls(id: string, c: ReturnType<typeof copiesOf>): string {
+  if (!c.local.length) return "";
+  const pick =
+    c.index.length > 0
+      ? `<label>Copy
+          <select data-act="pick-source" data-id="${h(id)}">
+            <option value="index" ${c.usesLocal ? "" : "selected"}>reviewed</option>
+            <option value="local" ${c.usesLocal ? "selected" : ""}>local</option>
+          </select>
+        </label>`
+      : "";
+  const dev = S.localPaths[id];
+  const folder = dev ? `<span class="path" title="Zipped again on every Launch">${h(dev)}</span>` : "";
+  return `${pick}${folder}<a href="#" data-act="remove-local" data-id="${h(id)}">Remove local copy</a>`;
+}
+
 function modsPage(): string {
   const p = active();
   const newest = newestPerId();
@@ -405,7 +468,7 @@ function modsPage(): string {
     if (r.warnings.length) problems = `<div class="problems">${r.warnings.map((e) => `<p>${h(e)}</p>`).join("")}</div>`;
   }
   const rows = [...newest.values()]
-    .filter((a) => a.id !== CORE_ID && !a.manifest.hidden)
+    .filter((a) => a.id !== CORE_ID && !a.manifest.hidden && modType(a.manifest) === "code")
     // the manifests' "order" first (Unlock Everything, Practice, ...), then any others by name
     .sort((a, b) => (a.manifest.order ?? 1e9) - (b.manifest.order ?? 1e9) || a.manifest.name.localeCompare(b.manifest.name))
     .map((a) => {
@@ -413,7 +476,8 @@ function modsPage(): string {
       const isAuto = auto.has(a.id);
       const ver = resolvedVer.get(a.id) ?? a.version;
       const pin = p.mods[a.id]?.pin;
-      const versions = S.available.filter((x) => x.id === a.id).sort((x, y) => compareVersions(y.version, x.version));
+      const copies = copiesOf(a.id, p);
+      const versions = copies.chosen.sort((x, y) => compareVersions(y.version, x.version));
       const needs = Object.keys(a.manifest.requires ?? {}).filter((x) => x !== CORE_ID).map((x) => newest.get(x)?.manifest.name ?? x);
       const tags = [
         isAuto && !on ? "on because another mod needs it" : "",
@@ -421,6 +485,7 @@ function modsPage(): string {
       // SPEC 5.4: other mods that change the same game functions (only among mods that are on)
       const overlaps = findingsFor(overlap, a.id).filter((f) => f.severity !== "error");
       const warnTags = overlaps.some((f) => f.severity === "warn") ? ["Overlaps"] : [];
+      const badTags = copies.usesLocal ? [LOCAL_BADGE] : [];
       return `
       <li class="mod">
         <button class="switch" role="switch" aria-checked="${on || isAuto}" aria-label="${h(a.manifest.name)}"
@@ -429,8 +494,10 @@ function modsPage(): string {
           <h3>${h(a.manifest.name)}<span class="ver">${h(ver)}</span></h3>
           ${a.manifest.description ? `<p class="desc">${h(a.manifest.description)}</p>` : ""}
           ${
-            tags.length || warnTags.length
-              ? `<div class="tags">${tags.map((t) => `<span class="tag">${t}</span>`).join("")}${warnTags.map((t) => `<span class="tag warn">${t}</span>`).join("")}</div>`
+            tags.length || warnTags.length || badTags.length
+              ? `<div class="tags">${tags.map((t) => `<span class="tag">${t}</span>`).join("")}${warnTags.map((t) => `<span class="tag warn">${t}</span>`).join("")}${badTags
+                  .map((t) => `<span class="tag bad" title="You added this yourself. Nobody has reviewed it.">${t}</span>`)
+                  .join("")}</div>`
               : ""
           }
           ${
@@ -448,6 +515,7 @@ function modsPage(): string {
                 ${versions.map((v) => `<option ${pin === v.version ? "selected" : ""}>${h(v.version)}</option>`).join("")}
               </select>
             </label>
+            ${localControls(a.id, copies)}
           </div>
         </div>
       </li>`;
@@ -459,6 +527,8 @@ function modsPage(): string {
     <div class="page-head">
       <h1>Mods</h1>
       <button class="btn" data-act="refresh">Refresh</button>
+      <button class="btn" data-act="add-zip" title="Add a mod zip you have (not reviewed)">Add mod from file</button>
+      <button class="btn" data-act="add-folder" title="Use a mod's folder while you make it: zipped again on every Launch">Add mod folder</button>
     </div>
     <div class="profile-row">
       <span class="muted">Profile</span>
@@ -673,6 +743,50 @@ async function act(el: HTMLElement) {
       setStatus(`Found Sir Fallen in ${g.gameDir}.`);
       break;
     }
+    case "add-zip": {
+      if (!(await localWarningOk())) return;
+      const picked = await openDialog({ title: "Choose a mod zip", filters: [{ name: "Mod zip", extensions: ["zip"] }] }).catch(() => null);
+      if (typeof picked !== "string") return;
+      const r = await mgr.importLocalZip(picked);
+      if (typeof r === "string") {
+        setStatus(r);
+        return;
+      }
+      await useLocalCopy(r);
+      setStatus(`Added ${r.manifest.name ?? r.id} ${r.version} from a file. It's on in "${p.name}".`);
+      break;
+    }
+    case "add-folder": {
+      if (!(await localWarningOk())) return;
+      const picked = await openDialog({ directory: true, title: "Choose the mod's folder (with manifest.json)" }).catch(() => null);
+      if (typeof picked !== "string") return;
+      setStatus("Zipping the folder...");
+      const r = await mgr.addDevFolder(picked);
+      if (typeof r === "string") {
+        setStatus(r);
+        return;
+      }
+      await useLocalCopy(r);
+      setStatus(`Added the folder ${r.devPath}. It's zipped again every time you Launch.`);
+      break;
+    }
+    case "pick-source": {
+      const id = el.dataset.id!;
+      const v = (el as HTMLSelectElement).value === "local" ? "local" : "index";
+      p.mods[id] = { ...(p.mods[id] ?? { enabled: false }), source: v, pin: undefined };
+      await saveProfiles();
+      break;
+    }
+    case "remove-local": {
+      const id = el.dataset.id!;
+      if ((await ask({ title: "Remove your local copy?", body: "The zip you added (or the link to your folder) goes. Your folder itself isn't touched.", ok: "Remove", danger: true })) === null) return;
+      await mgr.removeLocalMod(id);
+      if (p.mods[id]) p.mods[id] = { ...p.mods[id], source: undefined, pin: undefined };
+      await saveProfiles();
+      await refreshAvailable();
+      setStatus("Removed the local copy.");
+      break;
+    }
     case "get-update":
       await installManagerUpdate();
       return;
@@ -712,7 +826,7 @@ async function act(el: HTMLElement) {
         if ("errors" in r) setStatus(r.errors.join(" "));
         else {
           setStatus(["Sir Fallen started with your mods.", ...r.notes].join(" "));
-          S.available = await mgr.available(S.index);
+          await refreshAvailable();
           S.lastRuntime = r.runtime;
         }
       } catch (e) {

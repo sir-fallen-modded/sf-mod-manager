@@ -22,7 +22,8 @@ export class TauriHost implements Host {
     return invoke<void>("write_text", { path, text });
   }
   writeBytes(path: string, data: Uint8Array) {
-    return invoke<void>("write_bytes", { path, data: Array.from(data) });
+    // the raw body, not a JSON array of numbers (dev-folder zips can be big)
+    return invoke<void>("write_bytes_raw", data, { headers: { "sf-path": encodeURIComponent(path) } });
   }
   async readBytes(path: string) {
     return new Uint8Array(await invoke<ArrayBuffer>("read_bytes", { path }));

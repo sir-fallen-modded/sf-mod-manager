@@ -101,6 +101,9 @@ struct DirEntry {
     size: u64,
     /// Last write time, ms since 1970 (0 if unknown).
     modified: u64,
+    /// A symbolic link or junction (not followed): dev folders refuse them.
+    #[serde(rename = "isLink")]
+    is_link: bool,
 }
 
 #[derive(Serialize)]
@@ -146,12 +149,16 @@ fn list_dir(path: String) -> Vec<DirEntry> {
     let mut out = Vec::new();
     if let Ok(rd) = fs::read_dir(&path) {
         for e in rd.flatten() {
+            // DirEntry::metadata doesn't follow links; file_type().is_symlink()
+            // is also true for junctions (name-surrogate reparse points) on Windows.
             let md = match e.metadata() {
                 Ok(m) => m,
                 Err(_) => continue,
             };
+            let is_link = e.file_type().map(|t| t.is_symlink()).unwrap_or(false);
             out.push(DirEntry {
                 name: e.file_name().to_string_lossy().to_string(),
+                is_link,
                 is_dir: md.is_dir(),
                 size: md.len(),
                 modified: md
@@ -181,6 +188,41 @@ fn write_text(path: String, text: String) -> Res<()> {
 fn write_bytes(path: String, data: Vec<u8>) -> Res<()> {
     check_write(&path)?;
     atomic_write(Path::new(&path), &data)
+}
+
+/// The same as write_bytes, with the bytes as the raw request body (no JSON
+/// number array) and the path in the `sf-path` header (URI-encoded): for
+/// zips made from dev folders, which may be large.
+#[tauri::command]
+fn write_bytes_raw(request: tauri::ipc::Request<'_>) -> Res<()> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("write_bytes_raw needs a raw body".into());
+    };
+    let enc = request
+        .headers()
+        .get("sf-path")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("write_bytes_raw needs an sf-path header")?;
+    let path = percent_decode(enc)?;
+    check_write(&path)?;
+    atomic_write(Path::new(&path), data)
+}
+
+fn percent_decode(s: &str) -> Res<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let h = std::str::from_utf8(&b[i + 1..i + 3]).map_err(err)?;
+            out.push(u8::from_str_radix(h, 16).map_err(err)?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(err)
 }
 
 #[tauri::command]
@@ -382,6 +424,7 @@ pub fn run() {
             read_text,
             write_text,
             write_bytes,
+            write_bytes_raw,
             read_bytes,
             copy_file,
             copy_dir,
@@ -428,6 +471,16 @@ mod tests {
         assert!(check_write(&format!("{}X\\a", modded)).is_err());
         assert!(check_write("D:\\SteamLibrary\\steamapps\\common\\SirFallen\\override.cfg").is_err());
         assert!(check_write(&format!("{}\\..\\..\\Roaming\\SirFallen\\x", home)).is_err());
+    }
+
+    #[test]
+    fn percent_decoding() {
+        assert_eq!(
+            percent_decode("C%3A%5CUsers%5Ct%5CSir%20Fallen%5C%C3%A9.zip").unwrap(),
+            "C:\\Users\\t\\Sir Fallen\\é.zip"
+        );
+        assert_eq!(percent_decode("plain").unwrap(), "plain");
+        assert!(percent_decode("%zz").is_err());
     }
 
     /// The next edition (the default) must never write where the live manager

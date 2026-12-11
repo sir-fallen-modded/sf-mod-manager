@@ -13,7 +13,10 @@ import { resolveProfile, isError, CORE_ID, type Resolved } from "./resolve.ts";
 import { openIndex, sha256Hex } from "./trust.ts";
 import { serverBase, serverHeaders } from "./server.ts";
 import { zipManifest } from "./zipread.ts";
-import { readManifest } from "./manifest.ts";
+import { readManifest, checkManifest, modType } from "./manifest.ts";
+import { checkModZip, MAX_TOTAL } from "./zipcheck.ts";
+import { zipDevFolder } from "./devzip.ts";
+import { revocationFor, type Revocation } from "./revoke.ts";
 import { compareVersions } from "./semver.ts";
 import type { Available, BootReport, ModIndex, ModManifest, Profile } from "./types.ts";
 
@@ -32,6 +35,8 @@ export interface Settings {
   saveBackups: number;
   /** "Don't show this again" on the Launch notice (Steam achievements and leaderboards are off while modded). */
   hideLaunchNotice: boolean;
+  /** The one-time "mods you add yourself haven't been reviewed" warning was shown (SPEC 8.2). */
+  localWarningSeen: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -41,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keepBuilds: 2,
   saveBackups: 10,
   hideLaunchNotice: false,
+  localWarningSeen: false,
 };
 
 export interface GameInfo {
@@ -61,12 +67,20 @@ export interface SaveInfo {
   standaloneLEImported: boolean;
 }
 
+/** A mod the user added themselves (<home>\mods\local.json, SPEC 8.2). */
 export interface LocalMod {
   id: string;
   version: string;
+  type: "code" | "pack";
+  /** zip: added from a file. dev: a mod folder, zipped again on every Play. */
+  kind: "zip" | "dev";
+  /** The zip's (for dev: of the last zip made from the folder). */
   sha256: string;
   zipPath: string;
+  devPath: string | null;
+  /** As written in the mod (read through readManifest when used). */
   manifest: ModManifest;
+  added: string;
 }
 
 export class Manager {
@@ -406,43 +420,141 @@ export class Manager {
     return join(home, "mods", id, `${version}${local ? "-local" : ""}.zip`);
   }
 
+  /** Withdrawn mods from the last signed index the manager accepted (SPEC 9.4). */
+  revocations: Revocation[] = [];
+
   async localMods(): Promise<LocalMod[]> {
-    return this.readJson(join(await this.home(), "mods", "local.json"), [] as LocalMod[]);
+    const raw = await this.readJson<Partial<LocalMod>[]>(join(await this.home(), "mods", "local.json"), []);
+    const out: LocalMod[] = [];
+    for (const l of Array.isArray(raw) ? raw : []) {
+      if (!l || typeof l.id !== "string" || typeof l.version !== "string" || !l.manifest) continue;
+      let type: "code" | "pack" = "code";
+      try {
+        type = modType(readManifest(l.manifest));
+      } catch {
+        continue;
+      }
+      out.push({
+        id: l.id,
+        version: l.version,
+        type: l.type === "pack" || l.type === "code" ? l.type : type,
+        kind: l.kind === "dev" ? "dev" : "zip", // old entries (no kind) are zips
+        sha256: l.sha256 ?? "",
+        zipPath: l.zipPath ?? "",
+        devPath: l.devPath ?? null,
+        manifest: l.manifest,
+        added: l.added ?? "",
+      });
+    }
+    return out;
   }
 
-  /** "Add mod from file": an unsigned zip, for testing your own builds. */
-  async importLocalZip(path: string): Promise<LocalMod | string> {
-    const bytes = await this.host.readBytes(path);
-    let man: Record<string, unknown> | null;
-    try {
-      man = await zipManifest(bytes);
-    } catch (e) {
-      return `Not a mod zip: ${e}`;
+  private async saveLocalMods(list: LocalMod[]): Promise<void> {
+    await this.writeJson(join(await this.home(), "mods", "local.json"), list);
+  }
+
+  /** One local copy per mod: a new one replaces the old (its zip is deleted). */
+  private async putLocalMod(lm: LocalMod): Promise<void> {
+    const list = await this.localMods();
+    for (const old of list.filter((m) => m.id === lm.id)) {
+      if (old.zipPath && old.zipPath.toLowerCase() !== lm.zipPath.toLowerCase()) await this.host.removeFile(old.zipPath);
     }
-    if (!man || typeof man.id !== "string" || typeof man.version !== "string") return "That zip has no sfmods/<id>/manifest.json.";
-    if (man.id === CORE_ID) return "Sir Fallen Core is built into the manager, so it isn't added from a file. To try a new Core: sfmod build core, then npm run sync-sdk.";
-    const home = await this.home();
-    const dst = this.zipPathFor(home, man.id, man.version, true);
+    await this.saveLocalMods([...list.filter((m) => m.id !== lm.id), lm]);
+  }
+
+  private withdrawnText(name: string, version: string, r: Revocation): string {
+    return `${name} ${version} was withdrawn: ${r.reason}. It can't be added.`;
+  }
+
+  /**
+   * "Add mod from file": an unreviewed zip (SPEC 8). Refused: zip-slip names,
+   * zip64, too many or too big files, native libraries, Core, a v2 manifest
+   * that fails 1.1, a pack with anything but pictures/sounds/fonts, a withdrawn mod.
+   */
+  async importLocalZip(path: string): Promise<LocalMod | string> {
+    const slash = path.replace(/\//g, "\\").lastIndexOf("\\");
+    const entry = (await this.host.listDir(path.slice(0, slash))).find((e) => e.name.toLowerCase() === path.slice(slash + 1).toLowerCase());
+    if (entry && entry.size > MAX_TOTAL) return `That zip is over ${MAX_TOTAL / 1048576} MB.`;
+    const bytes = await this.host.readBytes(path);
+    const check = await checkModZip(bytes, { local: true });
+    const man = check.manifest;
+    if (man && man.id === CORE_ID) return "Sir Fallen Core is built into the manager, so it isn't added from a file. To try a new Core: sfmod build core, then npm run sync-sdk.";
+    if (check.problems.length || !man) return `That zip can't be added: ${check.problems.slice(0, 3).join("; ")}.`;
+    const m = readManifest(man);
+    const sha = await sha256Hex(bytes);
+    const r = revocationFor(this.revocations, { id: m.id, version: m.version, sha256: sha });
+    if (r) return this.withdrawnText(m.name, m.version, r);
+    const dst = this.zipPathFor(await this.home(), m.id, m.version, true);
     await this.host.copyFile(path, dst);
-    const lm: LocalMod = { id: man.id, version: man.version, sha256: await this.host.sha256File(dst), zipPath: dst, manifest: man as unknown as ModManifest };
-    const list = (await this.localMods()).filter((m) => !(m.id === lm.id && m.version === lm.version));
-    list.push(lm);
-    await this.writeJson(join(home, "mods", "local.json"), list);
+    if ((await this.host.sha256File(dst)) !== sha) return "Copying the zip went wrong; try again.";
+    const lm: LocalMod = { id: m.id, version: m.version, type: modType(m), kind: "zip", sha256: sha, zipPath: dst, devPath: null, manifest: man as unknown as ModManifest, added: this.host.now().toISOString() };
+    await this.putLocalMod(lm);
     return lm;
   }
 
-  async removeLocalMod(id: string, version: string): Promise<void> {
-    const home = await this.home();
+  /** "Add mod folder" (SPEC 8.1): remembers the folder; it's zipped now (to check it) and again on every Play. */
+  async addDevFolder(folder: string): Promise<LocalMod | string> {
+    const dir = folder.replace(/\//g, "\\").replace(/\\+$/, "");
+    const mp = join(dir, "manifest.json");
+    if (!(await this.host.exists(mp))) return "That folder has no manifest.json. Pick the mod's own folder (with manifest.json and res\\ or pack\\).";
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await this.host.readText(mp));
+    } catch {
+      return "That folder's manifest.json isn't valid JSON.";
+    }
+    const problems = checkManifest(raw, { local: true });
+    if (problems.length) return `That mod's manifest has problems: ${problems.slice(0, 3).join("; ")}.`;
+    const m = readManifest(raw);
+    if (m.id === CORE_ID) return "Sir Fallen Core is built into the manager, so it can't be added as a folder.";
+    const lm: LocalMod = { id: m.id, version: m.version, type: modType(m), kind: "dev", sha256: "", zipPath: "", devPath: dir, manifest: raw as ModManifest, added: this.host.now().toISOString() };
+    const built = await this.rebuildDev(lm);
+    if (typeof built === "string") return built;
+    await this.putLocalMod(built);
+    return built;
+  }
+
+  /** Zips a dev folder again into <home>\dev\<id>.zip; returns the updated entry, or why not. */
+  async rebuildDev(lm: LocalMod): Promise<LocalMod | string> {
+    if (!lm.devPath) return `${lm.id} has no folder.`;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(await this.host.readText(join(lm.devPath, "manifest.json")));
+    } catch {
+      return `${lm.devPath}\\manifest.json is missing or isn't valid JSON.`;
+    }
+    let m: ModManifest;
+    try {
+      m = readManifest(raw);
+    } catch (e) {
+      return `${lm.devPath}\\manifest.json: ${e instanceof Error ? e.message : e}`;
+    }
+    if (m.id !== lm.id) return `${lm.devPath}\\manifest.json now says id ${m.id}, not ${lm.id}. Add the folder again.`;
+    const rv = revocationFor(this.revocations, { id: m.id, version: m.version });
+    if (rv) return this.withdrawnText(m.name, m.version, rv);
+    const zip = await zipDevFolder(this.host, lm.devPath, m.id, modType(m));
+    if (typeof zip === "string") return `Can't use the folder ${lm.devPath}: ${zip}`;
+    const check = await checkModZip(zip, { local: true });
+    if (check.problems.length) return `Can't use the folder ${lm.devPath}: ${check.problems.slice(0, 3).join("; ")}.`;
+    const sha = await sha256Hex(zip);
+    const rs = revocationFor(this.revocations, { id: m.id, version: m.version, sha256: sha });
+    if (rs) return this.withdrawnText(m.name, m.version, rs);
+    const zipPath = join(await this.home(), "dev", `${m.id}.zip`);
+    await this.host.writeBytes(zipPath, zip);
+    return { ...lm, version: m.version, type: modType(m), sha256: sha, zipPath, manifest: raw as ModManifest };
+  }
+
+  async removeLocalMod(id: string, version?: string): Promise<void> {
     const list = await this.localMods();
-    const keep = list.filter((m) => !(m.id === id && m.version === version));
-    for (const m of list) if (!keep.includes(m)) await this.host.removeFile(m.zipPath);
-    await this.writeJson(join(home, "mods", "local.json"), keep);
+    const gone = list.filter((m) => m.id === id && (version === undefined || m.version === version));
+    for (const m of gone) if (m.zipPath) await this.host.removeFile(m.zipPath);
+    await this.saveLocalMods(list.filter((m) => !gone.includes(m)));
   }
 
   /**
    * Every mod version we could run: the built-in Core, the signed index's mods,
-   * plus local zips when localZips is on (a local zip wins over the same
-   * version). Core only ever comes from inside the manager.
+   * plus local zips and dev folders when localZips is on. Core only ever comes
+   * from inside the manager. Withdrawn versions are left out.
    */
   async available(index: ModIndex | null): Promise<Available[]> {
     const home = await this.home();
@@ -450,14 +562,30 @@ export class Manager {
     const core = await this.builtinCore();
     if (core) out.push({ id: CORE_ID, version: core.version, sha256: core.sha256, manifest: core.manifest, zipPath: join(home, "mods", CORE_ID, `${core.version}-builtin.zip`), source: "builtin" });
     const local = this.localZips ? (await this.localMods()).filter((l) => l.id !== CORE_ID) : [];
-    for (const l of local) out.push({ id: l.id, version: l.version, sha256: l.sha256, manifest: readManifest(l.manifest), zipPath: l.zipPath, source: "local" });
+    for (const l of local) {
+      if (revocationFor(this.revocations, { id: l.id, version: l.version, sha256: l.kind === "zip" ? l.sha256 : undefined })) continue;
+      out.push({ id: l.id, version: l.version, sha256: l.sha256, manifest: readManifest(l.manifest), zipPath: l.zipPath || undefined, source: l.kind === "dev" ? "dev" : "local" });
+    }
     for (const e of index?.mods ?? []) {
       if (e.id === CORE_ID) continue;
-      if (local.some((l) => l.id === e.id && l.version === e.version)) continue;
+      if (revocationFor(this.revocations, e)) continue;
       const p = this.zipPathFor(home, e.id, e.version);
       out.push({ id: e.id, version: e.version, sha256: e.sha256, manifest: readManifest(e.manifest), zipPath: (await this.host.exists(p)) ? p : undefined, source: "index" });
     }
     return out;
+  }
+
+  /** The zip to run for this mod version: written out (Core), checked (local), zipped again (dev) or downloaded (index). */
+  async ensureZip(a: Available): Promise<{ zip: string; sha256: string }> {
+    if (a.source === "dev") {
+      const lm = (await this.localMods()).find((m) => m.id === a.id && m.kind === "dev");
+      if (!lm) throw new Error(`${a.manifest.name}'s folder isn't in the manager any more; add it again.`);
+      const built = await this.rebuildDev(lm);
+      if (typeof built === "string") throw new Error(built);
+      await this.putLocalMod(built);
+      return { zip: built.zipPath, sha256: built.sha256 };
+    }
+    return { zip: await this.ensureDownloaded(a), sha256: a.sha256 };
   }
 
   async ensureDownloaded(a: Available): Promise<string> {
@@ -470,7 +598,7 @@ export class Manager {
       if ((await this.host.sha256File(p)) !== a.sha256) throw new Error(`Couldn't write Sir Fallen Core to ${p}.`);
       return p;
     }
-    if (a.source === "local") throw new Error(`${a.manifest.name}'s local zip changed or is gone; add it again.`);
+    if (a.source === "local" || a.source === "dev") throw new Error(`${a.manifest.name}'s local zip changed or is gone; add it again.`);
     const s = await this.settings();
     const r = await this.host.download(serverBase(s) + "/api/mods/blob/" + a.sha256, p, this.headers(s));
     if (r.status !== 200) throw new Error(`Downloading ${a.manifest.name} failed (HTTP ${r.status}).`);
@@ -531,8 +659,8 @@ export class Manager {
     const mods = [];
     for (const a of resolved.order) {
       onStep(`Getting ${a.manifest.name} ${a.version}`);
-      const zip = await this.ensureDownloaded(a);
-      mods.push({ id: a.id, version: a.version, zip, sha256: a.sha256 });
+      const { zip, sha256 } = await this.ensureZip(a);
+      mods.push({ id: a.id, version: a.version, zip, sha256 });
     }
 
     onStep("Preparing the modded game");
