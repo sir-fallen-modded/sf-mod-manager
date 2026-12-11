@@ -13,6 +13,7 @@ import { resolveProfile, isError, CORE_ID, type Resolved } from "./resolve.ts";
 import { openIndex, sha256Hex } from "./trust.ts";
 import { serverBase, serverHeaders } from "./server.ts";
 import { zipManifest } from "./zipread.ts";
+import { readManifest } from "./manifest.ts";
 import { compareVersions } from "./semver.ts";
 import type { Available, BootReport, ModIndex, ModManifest, Profile } from "./types.ts";
 
@@ -100,7 +101,7 @@ export class Manager {
       if (!this.coreZip.length) return null;
       const man = await zipManifest(this.coreZip);
       if (!man || man.id !== CORE_ID || typeof man.version !== "string") throw new Error("The built-in Core zip has no sfmods/core/manifest.json.");
-      return { version: man.version, sha256: await sha256Hex(this.coreZip), manifest: man as unknown as ModManifest };
+      return { version: man.version, sha256: await sha256Hex(this.coreZip), manifest: readManifest(man) };
     })();
     return this.coreInfo;
   }
@@ -449,12 +450,12 @@ export class Manager {
     const core = await this.builtinCore();
     if (core) out.push({ id: CORE_ID, version: core.version, sha256: core.sha256, manifest: core.manifest, zipPath: join(home, "mods", CORE_ID, `${core.version}-builtin.zip`), source: "builtin" });
     const local = this.localZips ? (await this.localMods()).filter((l) => l.id !== CORE_ID) : [];
-    for (const l of local) out.push({ id: l.id, version: l.version, sha256: l.sha256, manifest: l.manifest, zipPath: l.zipPath, source: "local" });
+    for (const l of local) out.push({ id: l.id, version: l.version, sha256: l.sha256, manifest: readManifest(l.manifest), zipPath: l.zipPath, source: "local" });
     for (const e of index?.mods ?? []) {
       if (e.id === CORE_ID) continue;
       if (local.some((l) => l.id === e.id && l.version === e.version)) continue;
       const p = this.zipPathFor(home, e.id, e.version);
-      out.push({ id: e.id, version: e.version, sha256: e.sha256, manifest: e.manifest, zipPath: (await this.host.exists(p)) ? p : undefined, source: "index" });
+      out.push({ id: e.id, version: e.version, sha256: e.sha256, manifest: readManifest(e.manifest), zipPath: (await this.host.exists(p)) ? p : undefined, source: "index" });
     }
     return out;
   }

@@ -11,30 +11,50 @@ export interface AutoloadDecl {
 export interface ExtensionDecl {
   target: string;
   script: string;
-  autoload?: string; // the game autoload this extends: override.cfg points it at `script`
-  overrides?: string[];
+  autoload?: string; // the game autoload this extends: override.cfg points it at the chain's top `script`
+  overrides?: string[]; // functions that exist further down the chain and call super()
+  replaces?: string[]; // functions that exist further down and deliberately don't call super()
   vanilla_methods?: string[];
-  manual?: boolean;
+  replace?: string; // Core only: full replacement of a class_name script
+  manual?: boolean; // Core only
 }
 
+/** manifest.json, v2 (SPEC 1.1). v1 manifests are read through manifest.ts readManifest. */
 export interface ModManifest {
+  /** 2 for v2; absent (or anything else) = v1. */
+  manifest?: number;
   id: string;
   name: string;
   version: string;
+  type?: "code" | "pack";
   description: string;
-  /** Where the manager lists it: lowest first; mods without one go last, by name. */
-  order?: number;
   authors?: string[];
+  licence?: string;
+  license?: string;
+  source?: string;
+  /** The SF API level the mod is written for (Core: the level it provides). v1 reads as 1. */
+  sf_api?: number;
+  /** Legacy (v1): only a tiebreak in the load order; also where the manager lists it. */
+  order?: number;
   hidden?: boolean;
   required?: boolean;
   requires?: Record<string, string>;
   conflicts?: string[];
+  load_after?: string[];
+  load_before?: string[];
   game_builds?: string[];
   autoloads?: AutoloadDecl[];
   extensions?: ExtensionDecl[];
+  hooks?: string[];
+  claims?: string[];
+  reserved_actions?: string[];
   flags?: Record<string, boolean>;
   marks_runs_assisted?: boolean;
+  help?: unknown;
   config?: Record<string, unknown>;
+  /** Core only: "<target>:<method>" no mod may replace. */
+  protected?: string[];
+  pack?: { preview?: string };
   built?: string;
 }
 
