@@ -1,0 +1,702 @@
+// The manager's window. Plain TypeScript: state in `S`, render() redraws the
+// active page, clicks are handled by data-act attributes.
+
+import "./style.css";
+import bootSource from "../assets/boot.gd?raw";
+import { CORE_ZIP_BASE64 } from "../assets/core_zip.ts";
+import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { check as checkForUpdate, type Update } from "@tauri-apps/plugin-updater";
+import { getVersion } from "@tauri-apps/api/app";
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { BUILT_IN_GAME_KEY } from "../core/server.ts";
+import { TauriHost } from "./tauri_host.ts";
+import { Manager, type GameInfo, type SaveInfo, type Settings } from "../core/manager.ts";
+import { resolveProfile, isError, CORE_ID } from "../core/resolve.ts";
+import { shareCode, parseShareCode, newProfile, uniqueName, pruneGoneMods } from "../core/profiles.ts";
+import { compareVersions } from "../core/semver.ts";
+import { keyConfigured } from "../core/trust.ts";
+import type { Available, ModIndex, Profile } from "../core/types.ts";
+
+// `npm run dev` opened in a plain browser (no Tauri): sample data, so the window
+// can be looked at without touching real files. Never part of a build.
+const preview = import.meta.env.DEV && !("__TAURI_INTERNALS__" in window) ? await import("./preview_host.ts") : null;
+
+let APP_VERSION = "?"; // from tauri.conf.json, read at start
+// When this build was made (src-tauri build_info; 0 in a dev build). While friends
+// test, every release is 1.0.0, so this is what tells builds apart.
+let BUILD_TIME = 0;
+const host = preview ? preview.host : new TauriHost();
+// Sir Fallen Core ships inside the manager, next to the bootstrap (npm run sync-sdk).
+const coreZip = Uint8Array.from(atob(CORE_ZIP_BASE64), (c) => c.charCodeAt(0));
+const mgr = new Manager(host, bootSource, coreZip);
+mgr.localZips = false; // for now only the Pi's signed mods (no "add from file")
+
+type Tab = "home" | "mods" | "settings";
+const TABS: [Tab, string][] = [
+  ["home", "Home"],
+  ["mods", "Mods"],
+  ["settings", "Settings"],
+];
+const S = {
+  tab: "home" as Tab,
+  loaded: false,
+  game: null as GameInfo | string | null,
+  saves: null as SaveInfo | null,
+  settings: null as Settings | null,
+  profiles: { active: "", profiles: [] as Profile[] },
+  index: null as ModIndex | null,
+  indexError: "",
+  available: [] as Available[],
+  status: "",
+  busy: false,
+  lastRuntime: "", // the runtime folder of the last Launch (Settings: Open runtime folder)
+  managerUpdate: null as null | {
+    version: string;
+    state: "found" | "downloading" | "installing" | "failed";
+    done: number;
+    total: number;
+    error: string;
+  },
+};
+let pendingUpdate: Update | null = null;
+
+const h = (s: unknown) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+function active(): Profile {
+  return S.profiles.profiles.find((p) => p.name === S.profiles.active)!;
+}
+
+function buildId(): string {
+  return typeof S.game === "object" && S.game ? S.game.buildId : "";
+}
+
+async function saveProfiles() {
+  await mgr.saveProfiles(S.profiles);
+}
+
+function setStatus(s: string) {
+  S.status = s;
+  const el = document.getElementById("status");
+  if (el) el.textContent = s;
+}
+
+// --- loading -----------------------------------------------------------------
+
+async function loadAll() {
+  APP_VERSION = await getVersion().catch(() => (preview ? "preview" : "?"));
+  BUILD_TIME = preview ? 0 : await invoke<number>("build_info").catch(() => 0);
+  S.settings = await mgr.settings();
+  S.profiles = await mgr.profiles();
+  S.game = await mgr.detectGame();
+  S.saves = await mgr.saveInfo();
+  S.index = preview ? preview.index : await mgr.cachedIndex();
+  S.available = await mgr.available(S.index);
+  await learnFromLastRun();
+  S.loaded = true;
+  render();
+  if (preview) return;
+  void refreshIndex(false);
+  if (!updateCheckedAtStart) void checkManagerUpdate(); // dev builds, or the start-up check failed
+}
+
+// Start-up. The window starts hidden (tauri.conf.json). When the Pi has a newer
+// build, it's installed before the window ever shows: the installer runs
+// silently and opens the new version, so it only looks like a slower start.
+// Otherwise (no update, the Pi didn't answer in time, a dev build) the window
+// shows as soon as the check is done. (Rust shows it anyway after 15 s.)
+let updateCheckedAtStart = false;
+
+async function startUp() {
+  render(); // "Loading..." behind the hidden window
+  if (!preview && !import.meta.env.DEV) {
+    try {
+      const upd = await checkForUpdate({ headers: UPDATE_HEADERS, timeout: 6000 });
+      updateCheckedAtStart = true;
+      if (upd) {
+        await upd.downloadAndInstall(undefined, { headers: UPDATE_HEADERS, timeout: 120000 });
+        return; // Windows: the installer has taken over and closes this process
+      }
+    } catch (e) {
+      // the Pi is offline or slow, or the download failed: open normally;
+      // loadAll checks again and shows the update notice if there is one
+      console.warn("start-up update check failed:", e);
+      updateCheckedAtStart = false;
+    }
+  }
+  await showWindow();
+  await loadAll();
+}
+
+async function showWindow() {
+  if (preview) return;
+  const w = getCurrentWindow();
+  await w.show().catch(() => {});
+  await w.setFocus().catch(() => {});
+}
+
+async function refreshIndex(loud: boolean) {
+  const idx = await mgr.fetchIndex();
+  if (typeof idx === "string") {
+    S.indexError = idx;
+    if (loud) setStatus(idx);
+  } else {
+    S.index = idx;
+    S.indexError = "";
+    if (loud) setStatus(`Mod list updated: ${idx.mods.length} mod version(s).`);
+  }
+  S.available = await mgr.available(S.index);
+  // With a fresh list, mods that exist nowhere any more (removed, or merged into
+  // another mod) leave the profiles instead of blocking Launch.
+  if (typeof idx !== "string") {
+    const gone = pruneGoneMods(S.profiles.profiles, new Set(S.available.map((a) => a.id)));
+    if (gone.length) {
+      await saveProfiles();
+      setStatus(`Removed from your profiles (no longer offered): ${[...new Set(gone.map((g) => g.id))].join(", ")}.`);
+    }
+  }
+  render();
+}
+
+// The loader's report of the last run: game autoloads the manager didn't know
+// about are learned from it, so the next Launch orders them right.
+async function learnFromLastRun() {
+  const r = await mgr.lastReport();
+  S.lastRuntime = r.runtime;
+  if (r.report && r.buildId) await mgr.learnFromReport(r.buildId, r.report, r.planned);
+}
+
+// The manager's own updates: Tauri's updater, from the built-in Pi
+// (tauri.conf.json plugins.updater.endpoints). The installer it downloads must
+// carry a signature from Frogorian's updater key (the pubkey there), or it's refused.
+// Found at start, it installs right away: the installer closes the manager,
+// updates it and opens it again. Under `tauri dev` it only shows the notice.
+const UPDATE_HEADERS = { "X-Game-Key": BUILT_IN_GAME_KEY };
+
+async function checkManagerUpdate() {
+  let upd: Update | null;
+  try {
+    upd = await checkForUpdate({ headers: UPDATE_HEADERS, timeout: 20000 });
+  } catch (e) {
+    console.warn("manager update check failed:", e); // no release published yet, or the Pi is offline
+    return;
+  }
+  if (!upd) return;
+  pendingUpdate = upd;
+  S.managerUpdate = { version: upd.version, state: "found", done: 0, total: 0, error: "" };
+  render();
+  if (!import.meta.env.DEV && !S.busy) await installManagerUpdate();
+}
+
+async function installManagerUpdate() {
+  const u = S.managerUpdate;
+  if (!pendingUpdate || !u || u.state === "downloading" || u.state === "installing") return;
+  Object.assign(u, { state: "downloading", done: 0, total: 0, error: "" });
+  render();
+  try {
+    await pendingUpdate.downloadAndInstall(
+      (ev) => {
+        if (ev.event === "Started") u.total = ev.data.contentLength ?? 0;
+        else if (ev.event === "Progress") u.done += ev.data.chunkLength;
+        else u.state = "installing";
+        const el = document.getElementById("update-notice");
+        if (el) el.innerHTML = updateNotice();
+      },
+      { headers: UPDATE_HEADERS, timeout: 300000 },
+    );
+    // On Windows the installer has taken over by now and closes this window.
+  } catch (e) {
+    Object.assign(u, { state: "failed", error: String(e) });
+    render();
+  }
+}
+
+function updateNotice(): string {
+  const u = S.managerUpdate!;
+  const pct = u.total ? ` ${Math.floor((100 * u.done) / u.total)}%` : "";
+  switch (u.state) {
+    case "found":
+      return `<span>Mod Manager ${h(u.version)} is out. The manager restarts to update.</span> <button class="btn" data-act="get-update">Update now</button>`;
+    case "downloading":
+      return `<span>Downloading Mod Manager ${h(u.version)}...${pct}</span>`;
+    case "installing":
+      return `<span>Installing Mod Manager ${h(u.version)}. The manager will close and open again.</span>`;
+    case "failed":
+      return `<span>Updating to ${h(u.version)} failed: ${h(u.error)}</span> <button class="btn" data-act="get-update">Try again</button>`;
+  }
+}
+
+// --- dialogs ------------------------------------------------------------------
+
+/**
+ * A small in-window dialog. Resolves to the typed text ("" without an input)
+ * and the checkbox's state, or null when cancelled. noCancel: only the OK button.
+ */
+function ask(o: {
+  title: string;
+  body?: string;
+  input?: string;
+  checkbox?: string;
+  ok: string;
+  danger?: boolean;
+  noCancel?: boolean;
+}): Promise<{ value: string; checked: boolean } | null> {
+  return new Promise((resolve) => {
+    const d = document.createElement("dialog");
+    d.innerHTML = `
+      <form method="dialog">
+        <h2>${h(o.title)}</h2>
+        ${o.body ? `<p>${h(o.body)}</p>` : ""}
+        ${o.input !== undefined ? `<input name="v" value="${h(o.input)}" aria-label="${h(o.title)}" autocomplete="off" spellcheck="false">` : ""}
+        ${o.checkbox ? `<label class="check"><input type="checkbox" name="c">${h(o.checkbox)}</label>` : ""}
+        <div class="actions">
+          ${o.noCancel ? "" : `<button type="button" class="btn" data-cancel>Cancel</button>`}
+          <button class="btn ${o.danger ? "danger" : "primary"}" value="ok">${h(o.ok)}</button>
+        </div>
+      </form>`;
+    const input = d.querySelector<HTMLInputElement>('input[name="v"]');
+    const box = d.querySelector<HTMLInputElement>('input[name="c"]');
+    // Answer from the buttons (and Escape) directly, not from the dialog's
+    // "close" event: some webviews don't deliver it.
+    let done = false;
+    const finish = (r: { value: string; checked: boolean } | null) => {
+      if (done) return;
+      done = true;
+      if (d.open) d.close();
+      d.remove();
+      resolve(r);
+    };
+    d.querySelector("form")!.addEventListener("submit", (e) => {
+      e.preventDefault();
+      finish({ value: input ? input.value : "", checked: !!box?.checked });
+    });
+    d.querySelector("[data-cancel]")?.addEventListener("click", () => finish(null));
+    d.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      finish(null);
+    });
+    d.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") finish(null);
+    });
+    d.addEventListener("close", () => finish(null)); // closed some other way
+    document.body.append(d);
+    d.showModal();
+    input?.select();
+  });
+}
+
+// --- rendering --------------------------------------------------------------
+
+function render() {
+  const app = document.getElementById("app")!;
+  if (!S.loaded) {
+    app.innerHTML = `<main class="page-home"><p class="muted">Loading...</p></main><footer id="status" role="status">${h(S.status)}</footer>`;
+    return;
+  }
+  // The page is rebuilt on every change: keep the keyboard focus and the scroll where they were.
+  const f = document.activeElement as HTMLElement | null;
+  const focusKey = f?.dataset?.act ? `[data-act="${f.dataset.act}"]` + (f.dataset.id ? `[data-id="${CSS.escape(f.dataset.id)}"]` : "") + (f.dataset.tab ? `[data-tab="${f.dataset.tab}"]` : "") : "";
+  const scroll = window.scrollY;
+  const sv = S.saves;
+  app.innerHTML = `
+    <header class="top">
+      <a class="brand" href="#" data-act="tab" data-tab="home"><b>Sir Fallen</b><span>Mod Manager</span></a>
+      <nav class="tabs" aria-label="Pages">
+        ${TABS.map(([t, label]) => `<button data-act="tab" data-tab="${t}" ${S.tab === t ? `aria-current="page"` : ""}>${label}</button>`).join("")}
+      </nav>
+      <div class="top-right">
+        ${S.tab === "home" ? "" : launchButton("launch")}
+        <button class="info" data-act="about" aria-label="About the Mod Manager" title="About"><svg viewBox="0 0 8 8" width="18" height="18" aria-hidden="true" shape-rendering="crispEdges"><rect x="3" y="0" width="2" height="2" fill="currentColor"/><rect x="2" y="3" width="3" height="1" fill="currentColor"/><rect x="3" y="3" width="2" height="4" fill="currentColor"/><rect x="2" y="7" width="4" height="1" fill="currentColor"/></svg></button>
+      </div>
+    </header>
+    ${S.managerUpdate ? `<div class="notice" id="update-notice">${updateNotice()}</div>` : ""}
+    ${!keyConfigured() ? `<div class="notice warn"><span>This build has no mod-index key yet, so it can't use the online mod list.</span></div>` : ""}
+    ${
+      sv?.standaloneLEExists && !sv.standaloneLEImported
+        ? `<div class="notice"><span>Found your standalone Level Editor. Bring its levels, custom art, TAS movies and settings into modded play?</span>
+           <button class="btn" data-act="import-le">Import</button></div>`
+        : ""
+    }
+    <main class="page-${S.tab}">${{ home: homePage, mods: modsPage, settings: settingsPage }[S.tab]()}</main>
+    <footer id="status" role="status">${h(S.status)}</footer>`;
+  window.scrollTo(0, scroll);
+  if (focusKey) app.querySelector<HTMLElement>(focusKey)?.focus();
+}
+
+function launchButton(cls: string): string {
+  const ready = !S.busy && typeof S.game === "object" && S.game !== null;
+  return `<button class="btn primary ${cls}" data-act="play" ${ready ? "" : "disabled"}
+    title="Starts Sir Fallen with the mods of &quot;${h(S.profiles.active)}&quot;">${S.busy ? "Starting..." : "Launch"}</button>`;
+}
+
+function profilePicker(): string {
+  const cur = S.profiles.active;
+  return `<select data-act="pick-profile" aria-label="Profile">
+    ${S.profiles.profiles.map((p) => `<option ${p.name === cur ? "selected" : ""}>${h(p.name)}</option>`).join("")}
+  </select>`;
+}
+
+function homePage(): string {
+  const g = S.game;
+  const r = resolveProfile(active(), S.available, buildId());
+  let below: string;
+  if (typeof g === "string") {
+    below = `<p class="trouble">${h(g)} <a href="#" data-act="tab" data-tab="settings">Open Settings</a></p>`;
+  } else if (isError(r)) {
+    below = `<p class="trouble">This profile can't start yet: ${h(r.errors[0])} <a href="#" data-act="tab" data-tab="mods">Open Mods</a></p>`;
+  } else {
+    const n = r.order.filter((a) => a.id !== CORE_ID && !a.manifest.hidden).length;
+    below = `<p class="summary muted">${n === 0 ? "No mods on yet." : n === 1 ? "1 mod on." : `${n} mods on.`}
+      <a href="#" data-act="tab" data-tab="mods">${n === 0 ? "Pick some" : "Change mods"}</a></p>`;
+  }
+  return `
+    <div class="knight" aria-hidden="true"></div>
+    <h1 class="wordmark">Sir Fallen</h1>
+    <p class="tagline">Mod Manager</p>
+    <div class="pick"><span class="muted">Profile</span>${profilePicker()}</div>
+    ${launchButton("big")}
+    ${below}`;
+}
+
+function newestPerId(): Map<string, Available> {
+  const m = new Map<string, Available>();
+  for (const a of S.available) {
+    const cur = m.get(a.id);
+    if (!cur || compareVersions(a.version, cur.version) > 0) m.set(a.id, a);
+  }
+  return m;
+}
+
+function modsPage(): string {
+  const p = active();
+  const newest = newestPerId();
+  const r = resolveProfile(p, S.available, buildId());
+  const resolvedVer = new Map<string, string>();
+  const auto = new Set<string>();
+  let problems = "";
+  if (isError(r)) {
+    problems = `<div class="problems bad">${r.errors.map((e) => `<p>${h(e)}</p>`).join("")}</div>`;
+  } else {
+    r.order.forEach((a) => resolvedVer.set(a.id, a.version));
+    r.autoEnabled.forEach((x) => auto.add(x));
+    if (r.warnings.length) problems = `<div class="problems">${r.warnings.map((e) => `<p>${h(e)}</p>`).join("")}</div>`;
+  }
+  const rows = [...newest.values()]
+    .filter((a) => a.id !== CORE_ID && !a.manifest.hidden)
+    // the manifests' "order" first (Unlock Everything, Practice, ...), then any others by name
+    .sort((a, b) => (a.manifest.order ?? 1e9) - (b.manifest.order ?? 1e9) || a.manifest.name.localeCompare(b.manifest.name))
+    .map((a) => {
+      const on = !!p.mods[a.id]?.enabled;
+      const isAuto = auto.has(a.id);
+      const ver = resolvedVer.get(a.id) ?? a.version;
+      const pin = p.mods[a.id]?.pin;
+      const versions = S.available.filter((x) => x.id === a.id).sort((x, y) => compareVersions(y.version, x.version));
+      const needs = Object.keys(a.manifest.requires ?? {}).filter((x) => x !== CORE_ID).map((x) => newest.get(x)?.manifest.name ?? x);
+      const tags = [
+        isAuto && !on ? "on because another mod needs it" : "",
+      ].filter(Boolean);
+      return `
+      <li class="mod">
+        <button class="switch" role="switch" aria-checked="${on || isAuto}" aria-label="${h(a.manifest.name)}"
+          title="${on ? "Remove from this profile" : "Add to this profile"}" data-act="toggle-mod" data-id="${h(a.id)}"></button>
+        <div class="body">
+          <h3>${h(a.manifest.name)}<span class="ver">${h(ver)}</span></h3>
+          ${a.manifest.description ? `<p class="desc">${h(a.manifest.description)}</p>` : ""}
+          ${tags.length ? `<div class="tags">${tags.map((t) => `<span class="tag">${t}</span>`).join("")}</div>` : ""}
+          <div class="meta">
+            ${needs.length ? `<span>Needs ${h(needs.join(", "))}</span>` : ""}
+            <label>Version
+              <select data-act="pin" data-id="${h(a.id)}">
+                <option value="" ${!pin ? "selected" : ""}>newest</option>
+                ${versions.map((v) => `<option ${pin === v.version ? "selected" : ""}>${h(v.version)}</option>`).join("")}
+              </select>
+            </label>
+          </div>
+        </div>
+      </li>`;
+    })
+    .join("");
+  const cur = S.profiles.active;
+  const only = S.profiles.profiles.length < 2;
+  return `
+    <div class="page-head">
+      <h1>Mods</h1>
+      <button class="btn" data-act="refresh">Refresh</button>
+    </div>
+    <div class="profile-row">
+      <span class="muted">Profile</span>
+      ${profilePicker()}
+      <button class="btn" data-act="new-profile">New</button>
+      <button class="btn" data-act="rename-profile" data-name="${h(cur)}">Rename</button>
+      <button class="btn danger" data-act="delete-profile" data-name="${h(cur)}" ${only ? `disabled title="You need at least one profile"` : ""}>Delete</button>
+      <span class="links small">
+        <a href="#" data-act="share-profile" data-name="${h(cur)}">Copy share code</a>
+        <a href="#" data-act="import-code">Import a code</a>
+      </span>
+    </div>
+    ${problems}
+    ${rows ? `<ul class="mods">${rows}</ul>` : `<p class="empty muted">No mods yet. Press Refresh.</p>`}
+    ${S.indexError ? `<p class="footnote muted small">${h(S.indexError)}</p>` : ""}`;
+}
+
+// The saves part of Settings.
+function savesSections(): string {
+  const s = S.saves;
+  if (!s) return "";
+  return `
+    <section class="section">
+      <h2>Steam save</h2>
+      <p class="muted small path">${h(s.steamSave)}</p>
+      <div class="actions"><button class="btn" data-act="open" data-path="${h(s.steamSave)}">Open folder</button></div>
+    </section>
+    <section class="section">
+      <h2>Modded save</h2>
+      <p class="muted small path">${h(s.modded)}</p>
+      ${s.moddedAccounts.length ? "" : `<p class="muted small">Not made yet: the first Launch copies your Steam save into it.</p>`}
+      <p>Modded play has its own save, so nothing a mod does reaches your Steam progress, achievements or leaderboards. It's backed up before every Launch.</p>
+      <div class="actions">
+        <button class="btn" data-act="open" data-path="${h(s.modded)}">Open folder</button>
+        <button class="btn" data-act="open-backups">Open backups</button>
+        <button class="btn danger" data-act="reset-save">Start again from my Steam save</button>
+      </div>
+    </section>
+    ${
+      s.standaloneLEExists
+        ? `<section class="section">
+             <h2>Standalone Level Editor ${s.standaloneLEImported ? `<span class="tag">imported</span>` : ""}</h2>
+             <p class="muted small path">${h(s.standaloneLE)}</p>
+             <p>Copies your levels, downloaded levels, custom art, TAS movies, settings and level-server name into the modded save. Files already there are kept, so importing again only brings what's new. Your progress in that copy isn't brought over.</p>
+             <div class="actions"><button class="btn ${s.standaloneLEImported ? "" : "primary"}" data-act="import-le">${s.standaloneLEImported ? "Import again" : "Import"}</button></div>
+           </section>`
+        : ""
+    }`;
+}
+
+function settingsPage(): string {
+  const g = S.game;
+  return `
+    <div class="page-head"><h1>Settings</h1></div>
+    <section class="section">
+      <div class="field pathrow">
+        <h2>Steam folder</h2>
+        <span class="path ${typeof g === "string" ? "bad" : "muted"}" title="${typeof g === "object" && g ? h(g.exe) : ""}">${
+          typeof g === "object" && g ? h(g.gameDir) : typeof g === "string" ? h(g) : "Looking for the game..."
+        }</span>
+        <button class="btn" data-act="browse-game" title="Choose where Sir Fallen is installed">Browse...</button>
+      </div>
+    </section>
+    ${savesSections()}
+    <section class="section">
+      <h2>Troubleshooting</h2>
+      <p class="muted">The runtime folder holds the copy of the game that modded play runs. The game logs say what went wrong if a mod misbehaves.</p>
+      <div class="actions">
+        <button class="btn" data-act="open-runtime">Open runtime folder</button>
+        <button class="btn" data-act="open-logs">Open game logs</button>
+      </div>
+    </section>`;
+}
+
+// --- actions ----------------------------------------------------------------
+
+async function act(el: HTMLElement) {
+  const a = el.dataset.act!;
+  const p = active();
+  switch (a) {
+    case "tab":
+      S.tab = el.dataset.tab as Tab;
+      if (S.tab === "settings") S.saves = await mgr.saveInfo();
+      render();
+      window.scrollTo(0, 0);
+      return;
+    case "toggle-mod": {
+      const id = el.dataset.id!;
+      const on = !p.mods[id]?.enabled;
+      p.mods[id] = { ...(p.mods[id] ?? {}), enabled: on };
+      await saveProfiles();
+      break;
+    }
+    case "pin": {
+      const id = el.dataset.id!;
+      const v = (el as HTMLSelectElement).value;
+      p.mods[id] = { ...(p.mods[id] ?? { enabled: false }), pin: v || undefined };
+      await saveProfiles();
+      break;
+    }
+    case "refresh":
+      setStatus("Checking the level server...");
+      await refreshIndex(true);
+      return;
+    case "pick-profile":
+      S.profiles.active = (el as HTMLSelectElement).value;
+      await saveProfiles();
+      break;
+    case "new-profile": {
+      const name = (await ask({ title: "Name for the new profile", input: "New profile", ok: "Create" }))?.value.trim();
+      if (!name) return;
+      const n = uniqueName(name.slice(0, 60), S.profiles.profiles.map((x) => x.name));
+      S.profiles.profiles.push(newProfile(n));
+      S.profiles.active = n;
+      await saveProfiles();
+      break;
+    }
+    case "rename-profile": {
+      const old = el.dataset.name!;
+      const name = (await ask({ title: `Rename "${old}"`, input: old, ok: "Rename" }))?.value.trim();
+      if (!name || name === old) return;
+      const n = uniqueName(name.slice(0, 60), S.profiles.profiles.map((x) => x.name));
+      const prof = S.profiles.profiles.find((x) => x.name === old)!;
+      prof.name = n;
+      if (S.profiles.active === old) S.profiles.active = n;
+      await saveProfiles();
+      break;
+    }
+    case "delete-profile": {
+      const n = el.dataset.name!;
+      if (S.profiles.profiles.length < 2) return;
+      if ((await ask({ title: `Delete the profile "${n}"?`, body: "Your saves and mods stay.", ok: "Delete", danger: true })) === null) return;
+      S.profiles.profiles = S.profiles.profiles.filter((x) => x.name !== n);
+      await saveProfiles();
+      S.profiles = await mgr.profiles();
+      break;
+    }
+    case "share-profile": {
+      const prof = S.profiles.profiles.find((x) => x.name === el.dataset.name)!;
+      const r = resolveProfile(prof, S.available, buildId());
+      const versions: Record<string, string> = {};
+      if (!isError(r)) r.order.forEach((x) => (versions[x.id] = x.version));
+      await navigator.clipboard.writeText(shareCode(prof, versions));
+      setStatus(`Copied the share code for "${prof.name}".`);
+      return;
+    }
+    case "import-code": {
+      const code = (await ask({ title: "Paste a profile code", body: "It starts with SFMP1:", input: "", ok: "Import" }))?.value.trim();
+      if (!code) return;
+      const r = parseShareCode(code);
+      if (typeof r === "string") {
+        setStatus(r);
+        return;
+      }
+      r.name = uniqueName(r.name, S.profiles.profiles.map((x) => x.name));
+      S.profiles.profiles.push(r);
+      S.profiles.active = r.name;
+      await saveProfiles();
+      setStatus(`Imported "${r.name}". Its mods are pinned to the versions the sharer had.`);
+      break;
+    }
+    case "open":
+      if (el.dataset.path) await host.openPath(el.dataset.path).catch((e) => setStatus(String(e)));
+      return;
+    case "open-runtime":
+      // The last Launch's build folder; before any Launch, the folder of all builds.
+      await host.openPath(S.lastRuntime || (await mgr.home()) + "\\runtime").catch(() => setStatus("No runtime folder yet: Launch once first."));
+      return;
+    case "open-logs":
+      await host.openPath((S.saves?.modded ?? "") + "\\logs").catch(() => setStatus("No game logs yet: Launch once first."));
+      return;
+    case "open-backups":
+      await host.openPath((await mgr.home()) + "\\save_backups").catch(() => setStatus("No backups yet."));
+      return;
+    case "reset-save":
+      if (
+        (await ask({
+          title: "Replace your modded save with a fresh copy of your Steam save?",
+          body: "The current modded save is backed up first. Your Steam save isn't changed.",
+          ok: "Replace",
+          danger: true,
+        })) === null
+      )
+        return;
+      {
+        const b = await mgr.resetModdedSave();
+        setStatus(`Done. The old modded save is in ${b ?? "(there was none)"}.`);
+        S.saves = await mgr.saveInfo();
+      }
+      break;
+    case "import-le": {
+      const r = await mgr.importStandaloneLE();
+      setStatus(`Imported ${r.copied} file(s) from the standalone Level Editor: ${r.items.join(", ") || "nothing new"}.`);
+      S.saves = await mgr.saveInfo(); // marks it imported: the notice goes away
+      break;
+    }
+    case "browse-game": {
+      const picked = await openDialog({ directory: true, title: "Choose where Sir Fallen is installed" }).catch(() => null);
+      if (typeof picked !== "string") return;
+      const g = await mgr.useInstallFolder(picked);
+      if (typeof g === "string") {
+        setStatus(g);
+        return;
+      }
+      S.settings = await mgr.settings();
+      S.game = g;
+      setStatus(`Found Sir Fallen in ${g.gameDir}.`);
+      break;
+    }
+    case "get-update":
+      await installManagerUpdate();
+      return;
+    case "about":
+      await ask({
+        title: "Sir Fallen Mod Manager",
+        body:
+          "Plays Sir Fallen with mods, on a separate modded save. Your Steam save is never touched.\n\n" +
+          "While mods are on, Steam achievements and leaderboards are turned off.\n\n" +
+          `Version ${APP_VERSION}` +
+          (BUILD_TIME
+            ? ` (build ${new Date(BUILD_TIME * 1000).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })})`
+            : " (dev build)"),
+        ok: "OK",
+        noCancel: true,
+      });
+      return;
+    case "play": {
+      if (!S.settings!.hideLaunchNotice) {
+        const r = await ask({
+          title: "Playing with mods",
+          body: "Steam achievements and leaderboards are turned off while you play with mods.",
+          checkbox: "Don't show this again",
+          ok: "Launch",
+        });
+        if (!r) return;
+        if (r.checked) {
+          S.settings = { ...S.settings!, hideLaunchNotice: true };
+          await mgr.saveSettings(S.settings);
+        }
+      }
+      S.busy = true;
+      render();
+      try {
+        await learnFromLastRun(); // a run since the manager opened may have taught it new game autoloads
+        const r = await mgr.play(p, S.index, setStatus);
+        if ("errors" in r) setStatus(r.errors.join(" "));
+        else {
+          setStatus(["Sir Fallen started with your mods.", ...r.notes].join(" "));
+          S.available = await mgr.available(S.index);
+          S.lastRuntime = r.runtime;
+        }
+      } catch (e) {
+        setStatus(String(e instanceof Error ? e.message : e));
+      } finally {
+        S.busy = false;
+      }
+      break;
+    }
+  }
+  render();
+}
+
+document.addEventListener("click", (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
+  if (!el || el.tagName === "SELECT") return;
+  e.preventDefault();
+  void act(el);
+});
+document.addEventListener("change", (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
+  if (el && el.tagName === "SELECT") void act(el);
+});
+
+void startUp().catch(async (e) => {
+  setStatus(String(e));
+  await showWindow();
+});

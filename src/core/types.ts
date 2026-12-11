@@ -1,0 +1,94 @@
+// Shapes shared by the manager: mod manifests (as sir-fallen-sdk's sfmod builds
+// them), the signed index, profiles, and the loader's report.
+
+export interface AutoloadDecl {
+  name: string;
+  path: string;
+  early?: boolean; // right after SFBoot, before the game's own autoloads
+  stub?: boolean; // a stand-in another mod may replace (same name)
+}
+
+export interface ExtensionDecl {
+  target: string;
+  script: string;
+  autoload?: string; // the game autoload this extends: override.cfg points it at `script`
+  overrides?: string[];
+  vanilla_methods?: string[];
+  manual?: boolean;
+}
+
+export interface ModManifest {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  /** Where the manager lists it: lowest first; mods without one go last, by name. */
+  order?: number;
+  authors?: string[];
+  hidden?: boolean;
+  required?: boolean;
+  requires?: Record<string, string>;
+  conflicts?: string[];
+  game_builds?: string[];
+  autoloads?: AutoloadDecl[];
+  extensions?: ExtensionDecl[];
+  flags?: Record<string, boolean>;
+  marks_runs_assisted?: boolean;
+  config?: Record<string, unknown>;
+  built?: string;
+}
+
+export interface IndexEntry {
+  id: string;
+  version: string;
+  sha256: string;
+  size: number;
+  manifest: ModManifest;
+  changelog: string;
+}
+
+export interface ModIndex {
+  format: number;
+  generated: number;
+  mods: IndexEntry[];
+}
+
+/** A mod version the manager can use: from the index, or a zip on disk. */
+export interface Available {
+  id: string;
+  version: string;
+  sha256: string;
+  manifest: ModManifest;
+  zipPath?: string; // present once downloaded / imported
+  /** builtin: Sir Fallen Core, shipped inside the manager (src/assets/core_zip.ts). */
+  source: "index" | "local" | "builtin";
+}
+
+export interface ProfileMod {
+  enabled: boolean;
+  pin?: string; // exact version, or undefined for "newest that fits"
+}
+
+export interface Profile {
+  name: string;
+  mods: Record<string, ProfileMod>;
+  configs: Record<string, Record<string, unknown>>;
+}
+
+export interface BootReport {
+  loader?: string;
+  boot?: string;
+  fail?: string;
+  engine?: string;
+  user_dir?: string;
+  boot_first?: boolean;
+  mods?: { id: string; version: string }[];
+  gated?: string[];
+  extensions?: string[];
+  extension_failures?: { mod: string; script: string; why: string }[];
+  drift?: Record<string, { new_in_game: string[]; gone_from_game: string[]; overrides_of_gone: string[] }>;
+  autoloads?: { name: string; path: string }[];
+  blocked_total?: number;
+  blocked_calls?: string[];
+  after_startup?: Record<string, unknown>;
+}

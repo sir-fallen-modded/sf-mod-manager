@@ -1,0 +1,118 @@
+// override.cfg for the modded runtime folder. Godot reads it from next to the
+// exe at startup, before any script runs:
+//   - the modded save folder (SirFallenModded), and file logging;
+//   - the autoload order: every game autoload is erased (=null) and added
+//     again after SFBoot, so the bootstrap runs first. Setting a key to null
+//     erases it; adding it again puts it at the end of the order.
+//
+// Written as text: Godot's ConfigFile drops null values.
+
+import type { AutoloadDecl, ExtensionDecl } from "./types.ts";
+
+export const MODDED_USER_DIR = "SirFallenModded";
+export const BOOT_PATH = "res://sfboot/boot.gd";
+
+/** The game's autoloads, in order: 3.000.007 (August 2026) plus two the Phase 0 test found in build 25522898. The Steam
+ *  build's pack is encrypted, so the manager can't read the live list; the
+ *  loader reports it after each launch and `learned` adds any new ones. */
+export const VANILLA_AUTOLOADS: { name: string; path: string }[] = [
+  { name: "Utils", path: "res://singletons/utils.gd" },
+  { name: "Events", path: "res://singletons/Events.gd" },
+  { name: "Sounds", path: "res://singletons/sounds.tscn" },
+  { name: "Stats", path: "res://singletons/stats.gd" },
+  { name: "SirDownwellStats", path: "res://levels/other_levels/sir_downwell/sir_downwell_stats.gd" },
+  { name: "GlobalSteam", path: "res://singletons/steam.tscn" },
+  { name: "SaveAndLoad", path: "res://save_and_load/save_and_load.gd" },
+  { name: "GlobalTimer", path: "res://singletons/global_timer.tscn" },
+  { name: "MPManager", path: "res://singletons/mp_manager.gd" },
+  { name: "RaceManager", path: "res://singletons/race_manager.gd" },
+  { name: "Comms", path: "res://singletons/comms.gd" },
+  { name: "GhostRecorder", path: "res://singletons/ghost_recorder.gd" },
+  { name: "DevConsole", path: "res://singletons/dev_console.gd" },
+  { name: "GifRecorder", path: "res://singletons/gif_recorder.gd" },
+  { name: "Screenshotter", path: "res://singletons/screenshotter.gd" },
+  { name: "ChaosManager", path: "res://singletons/chaos_manager.gd" },
+  { name: "Birthdays", path: "res://singletons/birthdays.gd" },
+  { name: "PartyManager", path: "res://singletons/party_manager.gd" },
+  { name: "GoldBoard", path: "res://singletons/gold_board.gd" },
+  { name: "Casino", path: "res://singletons/casino.gd" },
+  // New in the September 2026 build; their place in the game's own order is
+  // unknown (encrypted pack). They use Utils/Stats/SaveAndLoad, so they go last.
+  { name: "DayNight", path: "res://singletons/day_night.gd" },
+  { name: "GhostSpectate", path: "res://singletons/ghost_spectate.gd" },
+];
+
+export interface CfgMod {
+  id: string;
+  autoloads: AutoloadDecl[];
+  extensions: ExtensionDecl[];
+}
+
+export interface OverrideInput {
+  profile: string;
+  mods: CfgMod[]; // load order
+  vanilla?: { name: string; path: string }[]; // VANILLA_AUTOLOADS plus learned ones
+}
+
+function q(s: string): string {
+  return '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+}
+
+export function autoloadPlan(input: OverrideInput): { name: string; path: string; source: string }[] {
+  const vanilla = input.vanilla ?? VANILLA_AUTOLOADS;
+  const vanillaNames = new Set(vanilla.map((v) => v.name));
+  const early: { name: string; path: string; source: string }[] = [];
+  const late = new Map<string, { name: string; path: string; source: string }>();
+  const extFor = new Map<string, string>(); // vanilla autoload name -> extension script
+  for (const m of input.mods) {
+    for (const e of m.extensions) if (e.autoload) extFor.set(e.autoload, e.script);
+    for (const a of m.autoloads) {
+      if (vanillaNames.has(a.name) || a.name === "SFBoot") {
+        throw new Error(`${m.id} declares autoload ${a.name}, which is the game's or the loader's`);
+      }
+      const entry = { name: a.name, path: a.path, source: m.id };
+      if (a.early) {
+        early.push(entry);
+      } else {
+        const prev = late.get(a.name);
+        // A stub is replaced by a real one of the same name, whatever the order.
+        if (prev && !a.stub) late.delete(a.name);
+        if (!prev || !a.stub) late.set(a.name, entry);
+      }
+    }
+  }
+  const out = [{ name: "SFBoot", path: BOOT_PATH, source: "loader" }, ...early];
+  for (const v of vanilla) {
+    out.push({ name: v.name, path: extFor.get(v.name) ?? v.path, source: extFor.has(v.name) ? "extension" : "game" });
+  }
+  out.push(...late.values());
+  return out;
+}
+
+export function overrideCfg(input: OverrideInput): string {
+  const vanilla = input.vanilla ?? VANILLA_AUTOLOADS;
+  const plan = autoloadPlan(input);
+  const lines = [
+    `; Written by the Sir Fallen Mod Manager for profile ${q(input.profile).slice(1, -1)}.`,
+    "; Rewritten on every Launch; edits here are lost.",
+    "",
+    "[application]",
+    "",
+    "config/use_custom_user_dir=true",
+    `config/custom_user_dir_name=${q(MODDED_USER_DIR)}`,
+    "",
+    "[debug]",
+    "",
+    "file_logging/enable_file_logging=true",
+    "file_logging/enable_file_logging.pc=true",
+    "",
+    "[autoload]",
+    "",
+    "; the game's autoloads, erased so they can be added again after SFBoot",
+  ];
+  for (const v of vanilla) lines.push(`${v.name}=null`);
+  lines.push("");
+  for (const a of plan) lines.push(`${a.name}=${q("*" + a.path)}`);
+  lines.push("");
+  return lines.join("\n");
+}

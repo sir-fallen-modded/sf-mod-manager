@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The manager's window: its own Rust commands, plus the file picker for adding a mod zip, and the updater (check, download, install); showing the window once the start-up update check is done.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "updater:default",
+    "core:window:allow-show",
+    "core:window:allow-set-focus"
+  ]
+}

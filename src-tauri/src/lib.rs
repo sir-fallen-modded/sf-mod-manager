@@ -1,0 +1,414 @@
+//! The manager's Rust side: plain file, network and process I/O for the
+//! TypeScript in src/core (all the logic lives there and is unit-tested).
+//!
+//! One rule is enforced here as well, whatever the UI asks for: the manager only
+//! ever WRITES inside %LOCALAPPDATA%\SirFallenMods (its own folder: runtime
+//! copies, mods, backups) and %APPDATA%\SirFallenModded (the modded save). The
+//! Steam game folder and the Steam save (%APPDATA%\SirFallen) are read-only to it.
+
+use serde::Serialize;
+use tauri::Manager;
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+type Res<T> = Result<T, String>;
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    e.to_string()
+}
+
+fn norm(p: &str) -> String {
+    let mut s = p.replace('/', "\\").to_lowercase();
+    while s.ends_with('\\') {
+        s.pop();
+    }
+    s
+}
+
+/// The only places the manager may write.
+fn write_roots() -> Vec<String> {
+    let mut v = Vec::new();
+    if let Ok(l) = std::env::var("LOCALAPPDATA") {
+        v.push(norm(&format!("{}\\SirFallenMods", l)));
+    }
+    if let Ok(a) = std::env::var("APPDATA") {
+        v.push(norm(&format!("{}\\SirFallenModded", a)));
+    }
+    v
+}
+
+fn check_write(path: &str) -> Res<()> {
+    let p = norm(path);
+    if p.contains("..") {
+        return Err(format!("refusing a path with '..': {}", path));
+    }
+    for root in write_roots() {
+        if p == root || p.starts_with(&(root.clone() + "\\")) {
+            return Ok(());
+        }
+    }
+    Err(format!(
+        "refusing to write outside the manager's folders: {} (the Steam game and the Steam save are read-only)",
+        path
+    ))
+}
+
+fn atomic_write(path: &Path, data: &[u8]) -> Res<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(err)?;
+    }
+    let tmp = path.with_extension("sfmm-tmp");
+    {
+        let mut f = fs::File::create(&tmp).map_err(err)?;
+        f.write_all(data).map_err(err)?;
+        f.sync_all().map_err(err)?;
+    }
+    fs::rename(&tmp, path).map_err(err)
+}
+
+fn sha256_of(path: &Path) -> Res<String> {
+    let mut f = fs::File::open(path).map_err(err)?;
+    let mut h = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = f.read(&mut buf).map_err(err)?;
+        if n == 0 {
+            break;
+        }
+        h.update(&buf[..n]);
+    }
+    Ok(hex::encode(h.finalize()))
+}
+
+#[derive(Serialize)]
+struct DirEntry {
+    name: String,
+    #[serde(rename = "isDir")]
+    is_dir: bool,
+    size: u64,
+    /// Last write time, ms since 1970 (0 if unknown).
+    modified: u64,
+}
+
+#[derive(Serialize)]
+struct HttpResult {
+    status: u16,
+    text: String,
+}
+
+#[derive(Serialize)]
+struct DownloadResult {
+    status: u16,
+    sha256: String,
+}
+
+#[tauri::command]
+fn env_var(name: String) -> String {
+    std::env::var(name).unwrap_or_default()
+}
+
+#[tauri::command]
+fn steam_path_registry() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use winreg::enums::HKEY_CURRENT_USER;
+        use winreg::RegKey;
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if let Ok(k) = hkcu.open_subkey("Software\\Valve\\Steam") {
+            if let Ok(p) = k.get_value::<String, _>("SteamPath") {
+                return Some(p.replace('/', "\\"));
+            }
+        }
+    }
+    None
+}
+
+#[tauri::command]
+fn path_exists(path: String) -> bool {
+    Path::new(&path).exists()
+}
+
+#[tauri::command]
+fn list_dir(path: String) -> Vec<DirEntry> {
+    let mut out = Vec::new();
+    if let Ok(rd) = fs::read_dir(&path) {
+        for e in rd.flatten() {
+            let md = match e.metadata() {
+                Ok(m) => m,
+                Err(_) => continue,
+            };
+            out.push(DirEntry {
+                name: e.file_name().to_string_lossy().to_string(),
+                is_dir: md.is_dir(),
+                size: md.len(),
+                modified: md
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0),
+            });
+        }
+    }
+    out
+}
+
+#[tauri::command]
+fn read_text(path: String) -> Res<String> {
+    fs::read_to_string(&path).map_err(err)
+}
+
+#[tauri::command]
+fn write_text(path: String, text: String) -> Res<()> {
+    check_write(&path)?;
+    atomic_write(Path::new(&path), text.as_bytes())
+}
+
+#[tauri::command]
+fn write_bytes(path: String, data: Vec<u8>) -> Res<()> {
+    check_write(&path)?;
+    atomic_write(Path::new(&path), &data)
+}
+
+#[tauri::command]
+fn read_bytes(path: String) -> Res<tauri::ipc::Response> {
+    let data = fs::read(&path).map_err(err)?;
+    Ok(tauri::ipc::Response::new(data))
+}
+
+#[tauri::command]
+fn copy_file(src: String, dst: String) -> Res<()> {
+    check_write(&dst)?;
+    if let Some(parent) = Path::new(&dst).parent() {
+        fs::create_dir_all(parent).map_err(err)?;
+    }
+    let tmp = PathBuf::from(format!("{}.sfmm-tmp", dst));
+    fs::copy(&src, &tmp).map_err(err)?;
+    fs::rename(&tmp, &dst).map_err(err)
+}
+
+fn copy_dir_rec(src: &Path, dst: &Path, skip_existing: bool, n: &mut u32) -> Res<()> {
+    fs::create_dir_all(dst).map_err(err)?;
+    for e in fs::read_dir(src).map_err(err)?.flatten() {
+        let s = e.path();
+        let d = dst.join(e.file_name());
+        if e.file_type().map_err(err)?.is_dir() {
+            copy_dir_rec(&s, &d, skip_existing, n)?;
+        } else {
+            if skip_existing && d.exists() {
+                continue;
+            }
+            fs::copy(&s, &d).map_err(err)?;
+            *n += 1;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn copy_dir(src: String, dst: String, skip_existing: bool) -> Res<u32> {
+    check_write(&dst)?;
+    let mut n = 0;
+    copy_dir_rec(Path::new(&src), Path::new(&dst), skip_existing, &mut n)?;
+    Ok(n)
+}
+
+#[tauri::command]
+fn remove_dir(path: String) -> Res<()> {
+    check_write(&path)?;
+    if write_roots().contains(&norm(&path)) {
+        return Err("refusing to remove a whole manager root folder".into());
+    }
+    match fs::remove_dir_all(&path) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(err(e)),
+    }
+}
+
+#[tauri::command]
+fn remove_file(path: String) -> Res<()> {
+    check_write(&path)?;
+    match fs::remove_file(&path) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(err(e)),
+    }
+}
+
+#[tauri::command]
+fn sha256_file(path: String) -> Res<String> {
+    sha256_of(Path::new(&path))
+}
+
+fn client() -> Res<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent("SirFallenModManager/0.1")
+        .timeout(std::time::Duration::from_secs(120))
+        .build()
+        .map_err(err)
+}
+
+#[tauri::command]
+async fn http_get_text(url: String, headers: HashMap<String, String>) -> Res<HttpResult> {
+    let mut req = client()?.get(&url);
+    for (k, v) in headers {
+        req = req.header(k, v);
+    }
+    let r = req.send().await.map_err(err)?;
+    let status = r.status().as_u16();
+    let text = r.text().await.map_err(err)?;
+    Ok(HttpResult { status, text })
+}
+
+#[tauri::command]
+async fn download(url: String, dest: String, headers: HashMap<String, String>) -> Res<DownloadResult> {
+    check_write(&dest)?;
+    let mut req = client()?.get(&url);
+    for (k, v) in headers {
+        req = req.header(k, v);
+    }
+    let r = req.send().await.map_err(err)?;
+    let status = r.status().as_u16();
+    if status != 200 {
+        return Ok(DownloadResult { status, sha256: String::new() });
+    }
+    let bytes = r.bytes().await.map_err(err)?;
+    let mut h = Sha256::new();
+    h.update(&bytes);
+    atomic_write(Path::new(&dest), &bytes)?;
+    Ok(DownloadResult { status, sha256: hex::encode(h.finalize()) })
+}
+
+#[tauri::command]
+fn is_process_running(exe_name: String) -> bool {
+    let mut cmd = Command::new("tasklist");
+    cmd.args(["/FI", &format!("IMAGENAME eq {}", exe_name), "/NH", "/FO", "CSV"]);
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    match cmd.output() {
+        Ok(o) => String::from_utf8_lossy(&o.stdout).to_lowercase().contains(&exe_name.to_lowercase()),
+        Err(_) => false,
+    }
+}
+
+#[tauri::command]
+fn spawn_game(exe: String, args: Vec<String>, cwd: String) -> Res<u32> {
+    // Only ever the runtime copy, never the Steam folder's exe.
+    check_write(&exe)?;
+    let child = Command::new(&exe).args(&args).current_dir(&cwd).spawn().map_err(err)?;
+    Ok(child.id())
+}
+
+#[tauri::command]
+fn open_path(path: String) -> Res<()> {
+    if !Path::new(&path).is_dir() {
+        return Err("not a folder".into());
+    }
+    Command::new("explorer").arg(&path).spawn().map_err(err)?;
+    Ok(())
+}
+
+/// When this build was made (unix seconds), from SF_BUILD_TIME, which
+/// scripts/release.ps1 sets. 0 in a dev build: every published release is newer.
+fn build_time() -> i64 {
+    option_env!("SF_BUILD_TIME").and_then(|s| s.trim().parse().ok()).unwrap_or(0)
+}
+
+/// The build time, for the About box ("Version 1.0.0, built ...").
+#[tauri::command]
+fn build_info() -> i64 {
+    build_time()
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        // One manager at a time: opening it again (say, double-clicking while it
+        // installs an update with its window still hidden) brings up the one
+        // that's running instead of starting a second.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        // The manager's own updates (see checkManagerUpdate in src/app/main.ts).
+        // It only installs what carries the signature of the pubkey in tauri.conf.json.
+        // Newer means a higher version, or the same version built later: while
+        // friends test, everything stays 1.0.0 and each release is told apart
+        // by its build time (pub_date in latest.json = SF_BUILD_TIME of that build).
+        .plugin(
+            tauri_plugin_updater::Builder::new()
+                .default_version_comparator(|current, update| {
+                    update.version > current
+                        || (update.version == current
+                            && update.pub_date.map(|d| d.unix_timestamp()).unwrap_or(0) > build_time())
+                })
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![
+            build_info,
+            env_var,
+            steam_path_registry,
+            path_exists,
+            list_dir,
+            read_text,
+            write_text,
+            write_bytes,
+            read_bytes,
+            copy_file,
+            copy_dir,
+            remove_dir,
+            remove_file,
+            sha256_file,
+            http_get_text,
+            download,
+            is_process_running,
+            spawn_game,
+            open_path
+        ])
+        .setup(|app| {
+            // The window starts hidden: the page shows it after the start-up
+            // update check (src/app/main.ts startUp). If that never happens,
+            // show it anyway after 15 s, so the manager can't stay invisible.
+            if let Some(w) = app.get_webview_window("main") {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(15));
+                    if !w.is_visible().unwrap_or(true) {
+                        let _ = w.show();
+                    }
+                });
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running the Sir Fallen Mod Manager");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn write_guard() {
+        std::env::set_var("LOCALAPPDATA", "C:\\Users\\t\\AppData\\Local");
+        std::env::set_var("APPDATA", "C:\\Users\\t\\AppData\\Roaming");
+        assert!(check_write("C:\\Users\\t\\AppData\\Local\\SirFallenMods\\runtime\\1\\override.cfg").is_ok());
+        assert!(check_write("c:/users/t/appdata/roaming/SirFallenModded/7656/x.dat").is_ok());
+        assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallen\\7656\\game_save_data.dat").is_err());
+        assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallenModdedX\\a").is_err());
+        assert!(check_write("D:\\SteamLibrary\\steamapps\\common\\SirFallen\\override.cfg").is_err());
+        assert!(check_write("C:\\Users\\t\\AppData\\Local\\SirFallenMods\\..\\..\\Roaming\\SirFallen\\x").is_err());
+    }
+}

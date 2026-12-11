@@ -1,0 +1,30 @@
+SIR FALLEN MOD MANAGER
+======================================
+
+Plays Sir Fallen with mods: the Level Editor, Practice, TAS and more. It uses
+your Steam copy of the game, with its own separate modded save, so your normal
+Steam save, achievements and leaderboards are never touched.
+
+
+INSTALL
+-------
+1. Unzip this folder and run "Sir Fallen Mod Manager Setup.exe".
+
+2. Windows will probably say "Windows protected your PC". That's because the
+   installer isn't signed with a paid certificate, not because anything is
+   wrong. Click "More info", then "Run anyway".
+
+3. At the end, let the installer open it. Later, it's "Sir Fallen Mod Manager"
+   in the Start menu.
+
+
+FIRST TIME
+----------
+- The manager finds Sir Fallen in Steam by itself. If it says it can't, go to
+  Settings and use Browse to pick the game's folder
+  (...\steamapps\common\SirFallen).
+
+- If you used the standalone Level Editor, a green bar at the top
+  offers to Import it: your levels, downloaded levels, custom art, TAS movies
+  and level-server name come over. Do this. (The old standalone editor no
+  longer connects to the level server.)
