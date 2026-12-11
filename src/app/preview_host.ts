@@ -4,6 +4,7 @@
 // this in dev, outside Tauri; it is never part of a build.
 import type { DirEntry, Host, HttpResult } from "../core/host.ts";
 import type { ModIndex, ModManifest } from "../core/types.ts";
+import { EDITION } from "../core/edition.ts";
 
 const norm = (p: string) => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
 
@@ -101,7 +102,7 @@ class PreviewHost implements Host {
 const STEAM = "C:\\Program Files (x86)\\Steam";
 const GAME = `${STEAM}\\steamapps\\common\\SirFallen`;
 const ROAM = "C:\\Users\\you\\AppData\\Roaming";
-const HOME = "C:\\Users\\you\\AppData\\Local\\SirFallenMods";
+const HOME = `C:\\Users\\you\\AppData\\Local\\${EDITION.homeDir}`;
 
 const h = new PreviewHost();
 h.put(`${STEAM}\\steamapps\\libraryfolders.vdf`, `"libraryfolders" { "0" { "path" "C:\\\\Program Files (x86)\\\\Steam" } }`);

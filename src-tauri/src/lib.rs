@@ -2,9 +2,13 @@
 //! TypeScript in src/core (all the logic lives there and is unit-tested).
 //!
 //! One rule is enforced here as well, whatever the UI asks for: the manager only
-//! ever WRITES inside %LOCALAPPDATA%\SirFallenMods (its own folder: runtime
-//! copies, mods, backups) and %APPDATA%\SirFallenModded (the modded save). The
-//! Steam game folder and the Steam save (%APPDATA%\SirFallen) are read-only to it.
+//! ever WRITES inside its own folder in %LOCALAPPDATA% (runtime copies, mods,
+//! backups) and the modded save in %APPDATA%. Their names come from the edition
+//! (edition.rs): SirFallenModsNext / SirFallenModdedNext in the next edition,
+//! SirFallenMods / SirFallenModded in the live one. The Steam game folder and
+//! the Steam save (%APPDATA%\SirFallen) are read-only to it.
+
+mod edition;
 
 use serde::Serialize;
 use tauri::Manager;
@@ -34,14 +38,14 @@ fn norm(p: &str) -> String {
     s
 }
 
-/// The only places the manager may write.
+/// The only places the manager may write (the edition's folders).
 fn write_roots() -> Vec<String> {
     let mut v = Vec::new();
     if let Ok(l) = std::env::var("LOCALAPPDATA") {
-        v.push(norm(&format!("{}\\SirFallenMods", l)));
+        v.push(norm(&format!("{}\\{}", l, edition::home_dir_name())));
     }
     if let Ok(a) = std::env::var("APPDATA") {
-        v.push(norm(&format!("{}\\SirFallenModded", a)));
+        v.push(norm(&format!("{}\\{}", a, edition::modded_dir_name())));
     }
     v
 }
@@ -330,9 +334,15 @@ fn build_info() -> i64 {
     build_time()
 }
 
+/// "next" or "live": the page checks it matches its own edition.
+#[tauri::command]
+fn edition() -> &'static str {
+    edition::EDITION
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default()
         // One manager at a time: opening it again (say, double-clicking while it
         // installs an update with its window still hidden) brings up the one
         // that's running instead of starting a second.
@@ -342,13 +352,16 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
-        .plugin(tauri_plugin_dialog::init())
-        // The manager's own updates (see checkManagerUpdate in src/app/main.ts).
-        // It only installs what carries the signature of the pubkey in tauri.conf.json.
-        // Newer means a higher version, or the same version built later: while
-        // friends test, everything stays 1.0.0 and each release is told apart
-        // by its build time (pub_date in latest.json = SF_BUILD_TIME of that build).
-        .plugin(
+        .plugin(tauri_plugin_dialog::init());
+    // The manager's own updates (see checkManagerUpdate in src/app/main.ts), in
+    // the live edition only: the next edition has no updater at all (no plugin,
+    // no endpoints; tauri.conf.json has no updater section).
+    // It only installs what carries the signature of the pubkey in
+    // tauri.live.conf.json. Newer means a higher version, or the same version
+    // built later: while friends test, everything stays 1.0.0 and each release
+    // is told apart by its build time (pub_date in latest.json = SF_BUILD_TIME).
+    if edition::is_live() {
+        builder = builder.plugin(
             tauri_plugin_updater::Builder::new()
                 .default_version_comparator(|current, update| {
                     update.version > current
@@ -356,9 +369,12 @@ pub fn run() {
                             && update.pub_date.map(|d| d.unix_timestamp()).unwrap_or(0) > build_time())
                 })
                 .build(),
-        )
+        );
+    }
+    builder
         .invoke_handler(tauri::generate_handler![
             build_info,
+            edition,
             env_var,
             steam_path_registry,
             path_exists,
@@ -404,11 +420,31 @@ mod tests {
     fn write_guard() {
         std::env::set_var("LOCALAPPDATA", "C:\\Users\\t\\AppData\\Local");
         std::env::set_var("APPDATA", "C:\\Users\\t\\AppData\\Roaming");
-        assert!(check_write("C:\\Users\\t\\AppData\\Local\\SirFallenMods\\runtime\\1\\override.cfg").is_ok());
-        assert!(check_write("c:/users/t/appdata/roaming/SirFallenModded/7656/x.dat").is_ok());
+        let home = format!("C:\\Users\\t\\AppData\\Local\\{}", edition::home_dir_name());
+        let modded = format!("c:/users/t/appdata/roaming/{}", edition::modded_dir_name());
+        assert!(check_write(&format!("{}\\runtime\\1\\override.cfg", home)).is_ok());
+        assert!(check_write(&format!("{}/7656/x.dat", modded)).is_ok());
         assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallen\\7656\\game_save_data.dat").is_err());
-        assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallenModdedX\\a").is_err());
+        assert!(check_write(&format!("{}X\\a", modded)).is_err());
         assert!(check_write("D:\\SteamLibrary\\steamapps\\common\\SirFallen\\override.cfg").is_err());
-        assert!(check_write("C:\\Users\\t\\AppData\\Local\\SirFallenMods\\..\\..\\Roaming\\SirFallen\\x").is_err());
+        assert!(check_write(&format!("{}\\..\\..\\Roaming\\SirFallen\\x", home)).is_err());
+    }
+
+    /// The next edition (the default) must never write where the live manager
+    /// keeps its files, which friends use.
+    #[test]
+    fn next_edition_keeps_off_the_live_folders() {
+        if edition::is_live() {
+            return;
+        }
+        assert_eq!(edition::EDITION, "next");
+        assert_eq!(edition::home_dir_name(), "SirFallenModsNext");
+        assert_eq!(edition::modded_dir_name(), "SirFallenModdedNext");
+        std::env::set_var("LOCALAPPDATA", "C:\\Users\\t\\AppData\\Local");
+        std::env::set_var("APPDATA", "C:\\Users\\t\\AppData\\Roaming");
+        assert!(check_write("C:\\Users\\t\\AppData\\Local\\SirFallenMods\\settings.json").is_err());
+        assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallenModded\\7656\\game_save_data.dat").is_err());
+        assert!(check_write("C:\\Users\\t\\AppData\\Local\\SirFallenModsNext\\settings.json").is_ok());
+        assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallenModdedNext\\7656\\x.dat").is_ok());
     }
 }

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "com.sirfallen.modmanager",
+  "productName": "Sir Fallen Mod Manager",
+  "app": {
+    "windows": [
+      {
+        "title": "Sir Fallen Mod Manager",
+        "width": 1040,
+        "height": 720,
+        "minWidth": 820,
+        "minHeight": 560,
+        "visible": false,
+        "label": "main"
+      }
+    ]
+  },
+  "bundle": {
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERGNzI0QUU2QjA1MkFDMTkKUldRWnJGS3c1a3B5MzFYd3U3Wk8rOFFBcERPYm9XSmlTVWZSMnZhMmcrQk83T1Z2Z0QyUU1LdW0K",
+      "endpoints": [
+        "https://computa.taildbdf60.ts.net:8443/api/manager/latest"
+      ],
+      "windows": {
+        "installMode": "quiet"
+      }
+    }
+  }
+}

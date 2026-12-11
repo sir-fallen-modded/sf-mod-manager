@@ -2,14 +2,13 @@
 // active page, clicks are handled by data-act attributes.
 
 import "./style.css";
-import bootSource from "../assets/boot.gd?raw";
 import { CORE_ZIP_BASE64 } from "../assets/core_zip.ts";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { check as checkForUpdate, type Update } from "@tauri-apps/plugin-updater";
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { BUILT_IN_GAME_KEY } from "../core/server.ts";
+import { EDITION } from "../core/edition.ts";
 import { TauriHost } from "./tauri_host.ts";
 import { Manager, type GameInfo, type SaveInfo, type Settings } from "../core/manager.ts";
 import { resolveProfile, isError, CORE_ID } from "../core/resolve.ts";
@@ -29,7 +28,12 @@ let BUILD_TIME = 0;
 const host = preview ? preview.host : new TauriHost();
 // Sir Fallen Core ships inside the manager, next to the bootstrap (npm run sync-sdk).
 const coreZip = Uint8Array.from(atob(CORE_ZIP_BASE64), (c) => c.charCodeAt(0));
-const mgr = new Manager(host, bootSource, coreZip);
+// The loader: every sfboot/*.gd the SDK has (npm run sync-sdk), written into each runtime folder.
+const loaderFiles = Object.fromEntries(
+  Object.entries(import.meta.glob<string>("../assets/sfboot/*.gd", { query: "?raw", import: "default", eager: true })).map(([p, src]) => [p.split("/").pop()!, src]),
+);
+const mgr = new Manager(host, loaderFiles, coreZip);
+document.title = EDITION.productName;
 mgr.localZips = false; // for now only the Pi's signed mods (no "add from file")
 
 type Tab = "home" | "mods" | "settings";
@@ -110,7 +114,8 @@ let updateCheckedAtStart = false;
 
 async function startUp() {
   render(); // "Loading..." behind the hidden window
-  if (!preview && !import.meta.env.DEV) {
+  if (!preview) await checkEdition();
+  if (!preview && !import.meta.env.DEV && EDITION.updater) {
     try {
       const upd = await checkForUpdate({ headers: UPDATE_HEADERS, timeout: 6000 });
       updateCheckedAtStart = true;
@@ -127,6 +132,15 @@ async function startUp() {
   }
   await showWindow();
   await loadAll();
+}
+
+// The page and the Rust side are built with the same SF_EDITION, or the write
+// guard would protect other folders than the page uses: refuse to start.
+async function checkEdition() {
+  const rust = await invoke<string>("edition").catch(() => "?");
+  if (rust !== EDITION.name) {
+    throw new Error(`This build is mixed up: the window is the "${EDITION.name}" edition but its Rust side is "${rust}". Rebuild it with one SF_EDITION.`);
+  }
 }
 
 async function showWindow() {
@@ -172,9 +186,11 @@ async function learnFromLastRun() {
 // carry a signature from Frogorian's updater key (the pubkey there), or it's refused.
 // Found at start, it installs right away: the installer closes the manager,
 // updates it and opens it again. Under `tauri dev` it only shows the notice.
-const UPDATE_HEADERS = { "X-Game-Key": BUILT_IN_GAME_KEY };
+// The next edition has no updater at all (SPEC 12): no plugin, no check.
+const UPDATE_HEADERS: Record<string, string> = EDITION.gameKey ? { "X-Game-Key": EDITION.gameKey } : {};
 
 async function checkManagerUpdate() {
+  if (!EDITION.updater) return;
   let upd: Update | null;
   try {
     upd = await checkForUpdate({ headers: UPDATE_HEADERS, timeout: 20000 });
@@ -637,7 +653,7 @@ async function act(el: HTMLElement) {
       return;
     case "about":
       await ask({
-        title: "Sir Fallen Mod Manager",
+        title: EDITION.productName,
         body:
           "Plays Sir Fallen with mods, on a separate modded save. Your Steam save is never touched.\n\n" +
           "While mods are on, Steam achievements and leaderboards are turned off.\n\n" +

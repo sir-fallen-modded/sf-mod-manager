@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { generateKeyPairSync, sign as nodeSign } from "node:crypto";
 import { parseVdf, steamLibraries, parseAppManifest, loginUsers } from "../src/core/vdf.ts";
 import { satisfies, compareVersions } from "../src/core/semver.ts";
 import { resolveProfile, isError } from "../src/core/resolve.ts";
 import { overrideCfg, autoloadPlan, VANILLA_AUTOLOADS } from "../src/core/overridecfg.ts";
-import { openIndex, verifySignature } from "../src/core/trust.ts";
+import { openIndex, verifySignature, LIVE_MODS_PUBLIC_KEY_PEM } from "../src/core/trust.ts";
 import { listZip, zipManifest } from "../src/core/zipread.ts";
 import { shareCode, parseShareCode, newProfile, uniqueName, pruneGoneMods } from "../src/core/profiles.ts";
-import { serverBase, serverHeaders, BUILT_IN_SERVER, BUILT_IN_GAME_KEY } from "../src/core/server.ts";
+import { serverBase, serverHeaders, headersFor, allowedUrl, httpProblem } from "../src/core/server.ts";
+import { EDITION, editionFor } from "../src/core/edition.ts";
 import { makeZip, man, av } from "./helpers.ts";
 import type { Profile } from "../src/core/types.ts";
 
@@ -118,7 +121,8 @@ describe("overrideCfg", () => {
   });
   it("nulls every game autoload before re-adding, and sets the modded user dir", () => {
     const cfg = overrideCfg({ profile: 'My "fun" one', mods });
-    expect(cfg).toContain('config/custom_user_dir_name="SirFallenModded"');
+    expect(cfg).toContain('config/custom_user_dir_name="SirFallenModdedNext"');
+    expect(overrideCfg({ profile: "p", mods, userDir: "SirFallenModded" })).toContain('config/custom_user_dir_name="SirFallenModded"');
     const firstNull = cfg.indexOf("Utils=null");
     const boot = cfg.indexOf('SFBoot="*res://sfboot/boot.gd"');
     const reAdd = cfg.indexOf('Utils="*res://sfmods/core/ext/singletons/utils.gd"');
@@ -145,7 +149,7 @@ describe("signed index", () => {
     expect(typeof ok).toBe("object");
     expect(await openIndex({ index: index.replace("1.0.0", "9.9.9"), sig }, pem)).toMatch(/isn't signed/);
     expect(await openIndex({ index, sig }, "-----BEGIN PUBLIC KEY-----\nREPLACE_WITH_x\n-----END PUBLIC KEY-----")).toMatch(/no mod-index key/);
-    expect(await openIndex({ index, sig })).toMatch(/isn't signed/); // the real built-in key is not this test key
+    expect(await openIndex({ index, sig }, LIVE_MODS_PUBLIC_KEY_PEM)).toMatch(/isn't signed/); // Frogorian's real key is not this test key
   });
 });
 
@@ -174,12 +178,76 @@ describe("profiles", () => {
 
 // --- server -----------------------------------------------------------------
 describe("server", () => {
-  it("uses the built-in Pi and its key unless settings.json names another server", () => {
-    expect(serverBase({ serverUrl: "", gameKey: "ignored" })).toBe(BUILT_IN_SERVER);
-    expect(serverHeaders({ serverUrl: "", gameKey: "ignored" })).toEqual({ "X-Game-Key": BUILT_IN_GAME_KEY });
+  it("uses the edition's server and key unless settings.json names another server", () => {
+    expect(serverBase({ serverUrl: "", gameKey: "ignored" })).toBe("http://127.0.0.1:8790");
+    expect(serverHeaders({ serverUrl: "", gameKey: "ignored" })).toEqual({}); // next: no key
+    const live = editionFor("live");
+    expect(serverBase({ serverUrl: "", gameKey: "" }, live)).toBe(live.server);
+    expect(serverHeaders({ serverUrl: "", gameKey: "ignored" }, live)).toEqual({ "X-Game-Key": live.gameKey });
     expect(serverBase({ serverUrl: " http://pi:8790/ ", gameKey: "" })).toBe("http://pi:8790");
     expect(serverHeaders({ serverUrl: "http://pi:8790", gameKey: "" })).toEqual({});
     expect(serverHeaders({ serverUrl: "http://pi:8790", gameKey: "k" })).toEqual({ "X-Game-Key": "k" });
+  });
+  it("sends the game key only to the server's own host", () => {
+    const live = editionFor("live");
+    const s = { serverUrl: "", gameKey: "" };
+    expect(headersFor(live.server + "/api/mods/blob/abc", s, live)).toEqual({ "X-Game-Key": live.gameKey });
+    expect(headersFor("https://github.com/x/y.zip", s, live)).toEqual({});
+    expect(headersFor("https://computa.taildbdf60.ts.net.evil.com:8443/x", s, live)).toEqual({});
+  });
+  it("allows https download URLs, and local http only in the next edition", () => {
+    expect(allowedUrl("https://github.com/a.zip")).toBe(true);
+    expect(allowedUrl("http://127.0.0.1:8790/api/mods/blob/x")).toBe(true);
+    expect(allowedUrl("http://localhost:8790/x")).toBe(true);
+    expect(allowedUrl("http://example.com/a.zip")).toBe(false);
+    expect(allowedUrl("file:///C:/a.zip")).toBe(false);
+    expect(allowedUrl("http://127.0.0.1:8790/x", editionFor("live"))).toBe(false);
+    expect(httpProblem(429)).toMatch(/busy/);
+    expect(httpProblem(503)).toMatch(/busy/);
+    expect(httpProblem(500)).toMatch(/500/);
+  });
+});
+
+// --- edition (SPEC 12) ------------------------------------------------------
+describe("edition", () => {
+  it("defaults to next, with its own names, local server and no updater", () => {
+    expect(EDITION.name).toBe("next");
+    expect(EDITION).toMatchObject({
+      identifier: "com.sirfallen.modmanager.next",
+      homeDir: "SirFallenModsNext",
+      moddedDir: "SirFallenModdedNext",
+      server: "http://127.0.0.1:8790",
+      gameKey: "",
+      indexUrls: ["http://127.0.0.1:8790/api/mods/index-v2"],
+      updater: false,
+    });
+    expect(editionFor("live")).toMatchObject({ identifier: "com.sirfallen.modmanager", homeDir: "SirFallenMods", moddedDir: "SirFallenModded", updater: true });
+    expect(() => editionFor("beta")).toThrow();
+  });
+  it("is the only file in src/ that names a data folder", () => {
+    const bad: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(ts|js)$/.test(e.name) && !p.replace(/\\/g, "/").endsWith("core/edition.ts") && /SirFallenMod(s|ded)/.test(readFileSync(p, "utf8"))) bad.push(p);
+      }
+    };
+    walk(join(__dirname, "..", "src"));
+    expect(bad).toEqual([]);
+  });
+  it("tauri.conf.json holds the next values and no updater; the live overlay the real ones", () => {
+    const conf = JSON.parse(readFileSync(join(__dirname, "..", "src-tauri", "tauri.conf.json"), "utf8"));
+    expect(conf.identifier).toBe(EDITION.identifier);
+    expect(conf.productName).toBe(EDITION.productName);
+    expect(conf.plugins?.updater).toBeUndefined();
+    expect(conf.bundle.createUpdaterArtifacts).toBeUndefined();
+    const live = JSON.parse(readFileSync(join(__dirname, "..", "src-tauri", "tauri.live.conf.json"), "utf8"));
+    const ed = editionFor("live");
+    expect(live.identifier).toBe(ed.identifier);
+    expect(live.productName).toBe(ed.productName);
+    expect(live.plugins.updater.endpoints).toEqual([ed.server + "/api/manager/latest"]);
+    expect(live.bundle.createUpdaterArtifacts).toBe(true);
   });
 });
 

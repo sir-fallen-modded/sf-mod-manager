@@ -1,13 +1,24 @@
-// The mod index is signed with Frogorian's mod-index key (sir-fallen-sdk/keys,
-// `sfmod keygen`), RSA PKCS#1 v1.5 / SHA-256 like the level editor's updates.
-// The manager only trusts an index this key signed, and only runs a zip whose
-// SHA-256 the signed index lists -- so whoever runs or breaks into the server
-// still can't send anyone code.
+// The mod index is signed with the mod-index key (sfmod keygen), RSA PKCS#1
+// v1.5 / SHA-256 like the level editor's updates. The manager only trusts an
+// index this key signed, and only runs a zip whose SHA-256 the signed index
+// lists -- so whoever runs or breaks into the server still can't send anyone code.
+//
+// One key per edition (edition.ts): the next edition trusts the TEST key from
+// public/sf-sdk/keys/mods_public.pem (`npm run set-keys` puts it here); the
+// live edition trusts Frogorian's current key, so friends' managers keep working.
 
+import { EDITION } from "./edition.ts";
 import type { ModIndex } from "./types.ts";
 
-// `npm run set-keys` puts keys/mods_public.pem here after `sfmod keygen`.
-export const MODS_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
+// The TEST key. TODO while it says REPLACE_WITH: the test key pair
+// (public/sf-sdk/keys, area A's `sfmod keygen`) didn't exist yet; once it
+// does, run `npm run set-keys`. Until then the next edition shows "no mod-index key".
+export const NEXT_MODS_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
+REPLACE_WITH_THE_TEST_KEY (npm run set-keys)
+-----END PUBLIC KEY-----`;
+
+// Frogorian's real mod-index key (the friends-test build's). Never changed by set-keys.
+export const LIVE_MODS_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAsnMLDZ1wO8Qh6DiNf+/Z
 Z9kJ3UFTzxwHV8BR7wWT/+EnLsCpMR5+Jlu0UV5JM+lkBGhEsnG7zjZXyyEqkvdO
 Eeaon/hO0xZda4FbnfCMAENM3q8/2HijEiV9r7rmZRvikpvawA7/hdKaXMN4cjek
@@ -18,6 +29,8 @@ w9OqEUxdw9dfg1tt+gkaMP0Q6fqm2MHZ99zaI57eT1KLHQp1VNEf8MwY7ixZAVz3
 fVLzqKYHkHJGWzxj9VdSL6UbpBxjICcoByMWOMClo0QXfP0co3lKt6ONjEdV7/rA
 lVzd8sRfJ81Tz71W86otH/0ObQ3dJsFsVIcRyYCwMjX/AgMBAAE=
 -----END PUBLIC KEY-----`;
+
+export const MODS_PUBLIC_KEY_PEM = EDITION.name === "live" ? LIVE_MODS_PUBLIC_KEY_PEM : NEXT_MODS_PUBLIC_KEY_PEM;
 
 function b64ToBytes(b64: string): Uint8Array {
   const bin = atob(b64.replace(/\s+/g, ""));
@@ -57,7 +70,7 @@ export async function openIndex(payload: unknown, pem = MODS_PUBLIC_KEY_PEM): Pr
   const p = payload as { index?: unknown; sig?: unknown };
   if (typeof p.index !== "string" || typeof p.sig !== "string") return "The server's answer isn't a mod list.";
   if (!keyConfigured(pem)) return "This manager has no mod-index key built in yet (MODS_PUBLIC_KEY_PEM).";
-  if (!(await verifySignature(p.index, p.sig, pem))) return "The mod list isn't signed by Frogorian's key; ignoring it.";
+  if (!(await verifySignature(p.index, p.sig, pem))) return "The mod list isn't signed by the mod-index key; ignoring it.";
   let idx: ModIndex;
   try {
     idx = JSON.parse(p.index) as ModIndex;

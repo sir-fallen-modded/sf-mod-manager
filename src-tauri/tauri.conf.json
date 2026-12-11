@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Sir Fallen Mod Manager",
+  "productName": "Sir Fallen Mod Manager (Next)",
   "version": "1.0.0",
-  "identifier": "com.sirfallen.modmanager",
+  "identifier": "com.sirfallen.modmanager.next",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Sir Fallen Mod Manager",
+        "title": "Sir Fallen Mod Manager (Next)",
         "width": 1040,
         "height": 720,
         "minWidth": 820,
@@ -34,18 +34,7 @@
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/icon.ico"
-    ],
-    "createUpdaterArtifacts": true
+    ]
   },
-  "plugins": {
-    "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERGNzI0QUU2QjA1MkFDMTkKUldRWnJGS3c1a3B5MzFYd3U3Wk8rOFFBcERPYm9XSmlTVWZSMnZhMmcrQk83T1Z2Z0QyUU1LdW0K",
-      "endpoints": [
-        "https://computa.taildbdf60.ts.net:8443/api/manager/latest"
-      ],
-      "windows": {
-        "installMode": "quiet"
-      }
-    }
-  }
+  "plugins": {}
 }

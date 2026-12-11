@@ -2,11 +2,13 @@
 // the modded runtime folder, fetch and check mods, and launch a profile.
 //
 // What it never does: write anything in the Steam folder or in the Steam save
-// (%APPDATA%\SirFallen). Both are only read.
+// (%APPDATA%\SirFallen). Both are only read. Its own folders are the
+// edition's (edition.ts).
 
 import { join, stamp, type Host } from "./host.ts";
 import { parseAppManifest, steamLibraries } from "./vdf.ts";
-import { overrideCfg, VANILLA_AUTOLOADS, MODDED_USER_DIR, autoloadPlan } from "./overridecfg.ts";
+import { overrideCfg, VANILLA_AUTOLOADS, autoloadPlan } from "./overridecfg.ts";
+import { EDITION, type Edition } from "./edition.ts";
 import { resolveProfile, isError, CORE_ID, type Resolved } from "./resolve.ts";
 import { openIndex, sha256Hex } from "./trust.ts";
 import { serverBase, serverHeaders } from "./server.ts";
@@ -18,7 +20,6 @@ export const APP_ID = "2880990";
 export const GAME_EXE = "sir_fallen.exe";
 export const STEAM_SAVE_DIR = "SirFallen";
 export const STANDALONE_LE_DIR = "SirFallenLevelEditor";
-export const HOME_DIR = "SirFallenMods";
 
 export interface Settings {
   /** Empty: the built-in Pi (server.ts). Set only by hand in settings.json, to test against another server. */
@@ -68,13 +69,18 @@ export interface LocalMod {
 }
 
 export class Manager {
+  /** The loader's files, name -> source (src/assets/sfboot/*.gd: boot.gd, packs.gd, ...). */
+  loaderFiles: Record<string, string>;
+
   /**
-   * bootSource: the loader's bootstrap (src/assets/boot.gd).
+   * loader: the loader's files (src/assets/sfboot/*.gd), or just boot.gd's source.
    * coreZip: Sir Fallen Core's zip (src/assets/core_zip.ts). Core ships inside the
-   * manager, like the bootstrap, because the two only work as a pair. A Core
-   * from the Pi's list or from a file is ignored.
+   * manager, like the loader, because the two only work as a pair. A Core
+   * from the server's list or from a file is ignored.
    */
-  constructor(public host: Host, public bootSource: string, public coreZip: Uint8Array = new Uint8Array()) {}
+  constructor(public host: Host, loader: string | Record<string, string>, public coreZip: Uint8Array = new Uint8Array()) {
+    this.loaderFiles = typeof loader === "string" ? { "boot.gd": loader } : { ...loader };
+  }
 
   /**
    * Whether mod zips added from a file (local.json) count. The app turns this
@@ -82,6 +88,9 @@ export class Manager {
    * earlier must not stand in for the Pi's copies.
    */
   localZips = true;
+
+  /** Which copy of the manager this is: folder names, server (edition.ts). */
+  edition: Edition = EDITION;
 
   private coreInfo: Promise<{ version: string; sha256: string; manifest: ModManifest } | null> | null = null;
 
@@ -99,7 +108,7 @@ export class Manager {
   // --- folders --------------------------------------------------------------
 
   async home(): Promise<string> {
-    return join(await this.host.env("LOCALAPPDATA"), HOME_DIR);
+    return join(await this.host.env("LOCALAPPDATA"), this.edition.homeDir);
   }
   async appData(): Promise<string> {
     return this.host.env("APPDATA");
@@ -197,7 +206,7 @@ export class Manager {
     const accounts = async (dir: string) =>
       (await this.host.listDir(dir)).filter((e) => e.isDir && /^\d+$/.test(e.name)).map((e) => e.name);
     const steamSave = join(ad, STEAM_SAVE_DIR);
-    const modded = join(ad, MODDED_USER_DIR);
+    const modded = join(ad, this.edition.moddedDir);
     const le = join(ad, STANDALONE_LE_DIR);
     return {
       steamSave,
@@ -251,10 +260,19 @@ export class Manager {
       next[e.name] = { size: e.size, modified: e.modified ?? 0 };
     }
     await this.writeJson(stampPath, next);
-    await this.host.writeText(join(dir, "sfboot", "boot.gd"), this.bootSource);
+    await this.writeLoader(dir);
     await this.host.writeText(join(dir, "steam_build.txt"), game.buildId);
     await this.pruneRuntimes(game.buildId);
     return dir;
+  }
+
+  /** Every loader file into runtime\<build>\sfboot\; old ones the SDK dropped are removed. */
+  async writeLoader(runtime: string): Promise<void> {
+    const dir = join(runtime, "sfboot");
+    for (const e of await this.host.listDir(dir)) {
+      if (!e.isDir && e.name.endsWith(".gd") && !(e.name in this.loaderFiles)) await this.host.removeFile(join(dir, e.name));
+    }
+    for (const [name, src] of Object.entries(this.loaderFiles)) await this.host.writeText(join(dir, name), src);
   }
 
   async pruneRuntimes(current: string): Promise<void> {
@@ -287,7 +305,7 @@ export class Manager {
 
   // --- saves ----------------------------------------------------------------
 
-  /** First modded launch: copy the Steam save's account folders and settings into SirFallenModded. */
+  /** First modded launch: copy the Steam save's account folders and settings into the modded save. */
   async seedModdedSave(): Promise<string[]> {
     const si = await this.saveInfo();
     if (si.moddedAccounts.length > 0) return [];
@@ -518,7 +536,7 @@ export class Manager {
 
     onStep("Preparing the modded game");
     const runtime = buildId === game.buildId ? await this.ensureRuntime(game, onStep) : await this.runtimeDir(buildId);
-    if (buildId !== game.buildId) await this.host.writeText(join(runtime, "sfboot", "boot.gd"), this.bootSource);
+    if (buildId !== game.buildId) await this.writeLoader(runtime);
 
     onStep("Backing up the modded save");
     const seeded = await this.seedModdedSave();
@@ -527,7 +545,7 @@ export class Manager {
 
     const vanilla = [...VANILLA_AUTOLOADS, ...(await this.learnedAutoloads(buildId))];
     const cfgMods = resolved.order.map((a) => ({ id: a.id, autoloads: a.manifest.autoloads ?? [], extensions: a.manifest.extensions ?? [] }));
-    await this.host.writeText(join(runtime, "override.cfg"), overrideCfg({ profile: profile.name, mods: cfgMods, vanilla }));
+    await this.host.writeText(join(runtime, "override.cfg"), overrideCfg({ profile: profile.name, mods: cfgMods, vanilla, userDir: this.edition.moddedDir }));
     const reportPath = join(runtime, "sf_report.json");
     await this.host.removeFile(reportPath);
     const launch = {

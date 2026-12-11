@@ -8,7 +8,8 @@ import type { ModIndex } from "../src/core/types.ts";
 const STEAM = "C:\\Steam";
 const GAME = "D:\\SteamLibrary\\steamapps\\common\\SirFallen";
 const ROAM = "C:\\Users\\t\\AppData\\Roaming";
-const HOME = "C:\\Users\\t\\AppData\\Local\\SirFallenMods";
+const HOME = "C:\\Users\\t\\AppData\\Local\\SirFallenModsNext";
+const MODDED = `${ROAM}\\SirFallenModdedNext`;
 
 function world(): FakeHost {
   const h = new FakeHost();
@@ -90,7 +91,7 @@ describe("Manager", () => {
     const h = world();
     const m = new Manager(h, "B");
     expect(await m.seedModdedSave()).toEqual(["7656119", "settings.cfg"]);
-    expect(h.text(`${ROAM}\\SirFallenModded\\7656119\\game_save_data.dat`)).toBe("REAL SAVE");
+    expect(h.text(`${MODDED}\\7656119\\game_save_data.dat`)).toBe("REAL SAVE");
     expect(await m.seedModdedSave()).toEqual([]);
     await m.saveSettings({ ...(await m.settings()), saveBackups: 2 });
     for (let i = 0; i < 4; i++) {
@@ -107,14 +108,14 @@ describe("Manager", () => {
     h.put(`${ROAM}\\SirFallenLevelEditor\\le_online.cfg`, "user");
     h.put(`${ROAM}\\SirFallenLevelEditor\\local_scores.json`, "{}");
     h.put(`${ROAM}\\SirFallenLevelEditor\\7656119\\game_save_data.dat`, "LE PROGRESS");
-    h.put(`${ROAM}\\SirFallenModded\\le_levels\\a.tscn`, "ALREADY HERE");
+    h.put(`${MODDED}\\le_levels\\a.tscn`, "ALREADY HERE");
     const m = new Manager(h, "B");
     expect(await m.saveInfo()).toMatchObject({ standaloneLEExists: true, standaloneLEImported: false });
     const r = await m.importStandaloneLE();
     expect((await m.saveInfo()).standaloneLEImported).toBe(true);
     expect(r.items.sort()).toEqual(["le_levels\\", "le_online.cfg", "local_scores.json"]);
-    expect(h.text(`${ROAM}\\SirFallenModded\\le_levels\\a.tscn`)).toBe("ALREADY HERE");
-    expect(await h.exists(`${ROAM}\\SirFallenModded\\7656119\\game_save_data.dat`)).toBe(false);
+    expect(h.text(`${MODDED}\\le_levels\\a.tscn`)).toBe("ALREADY HERE");
+    expect(await h.exists(`${MODDED}\\7656119\\game_save_data.dat`)).toBe(false);
   });
 
   it("plays a profile: downloads and checks zips, writes override.cfg + launch file, starts the copy -- never touching Steam's folders", async () => {

@@ -9,8 +9,19 @@ A standalone app, like Balatro's mod toolkit:
 Modded play runs a copy of the Steam game's exe from the manager's own folder,
 with its own save. The Steam folder and the Steam save are only ever read.
 
-How it works with the game: [../sir-fallen-sdk/DESIGN.md](../sir-fallen-sdk/DESIGN.md).
-What to test: [../sir-fallen-sdk/TEST_PLAN.md](../sir-fallen-sdk/TEST_PLAN.md) (stage 8 on).
+How it works with the game: [../sf-sdk/DESIGN.md](../sf-sdk/DESIGN.md).
+What to test: [../sf-sdk/TEST_PLAN.md](../sf-sdk/TEST_PLAN.md) and [TEST_PLAN_manager.md](TEST_PLAN_manager.md).
+
+## Editions
+
+One build-time switch, `SF_EDITION` (`src/core/edition.ts`, `src-tauri/src/edition.rs`):
+
+| | `next` (default) | `live` (`scripts/release.ps1`) |
+|---|---|---|
+| App id | `com.sirfallen.modmanager.next` | `com.sirfallen.modmanager` |
+| Data | `%LOCALAPPDATA%\SirFallenModsNext`, `%APPDATA%\SirFallenModdedNext` | `SirFallenMods`, `SirFallenModded` |
+| Server | `http://127.0.0.1:8790` | the Pi |
+| Updater | off | on (`src-tauri/tauri.live.conf.json`) |
 
 ## Layout
 
@@ -23,7 +34,7 @@ src/core/      all the logic, plain TypeScript, unit-tested (tests/)
   trust.ts       the mod-index signature (npm run set-keys puts the public key here)
   vdf.ts semver.ts zipread.ts profiles.ts types.ts host.ts
 src/app/       the window (main.ts, style.css) and TauriHost (Rust commands)
-src/assets/boot.gd   the loader's bootstrap      } both copied from the SDK by `npm run sync-sdk`:
+src/assets/sfboot/   the loader (*.gd)           } both copied from ../sf-sdk by `npm run sync-sdk`:
 src/assets/core_zip.ts  Sir Fallen Core's zip    } they ship inside the manager as a pair
 src-tauri/     Rust: file, network and process I/O only. Refuses to write outside
                %LOCALAPPDATA%\SirFallenMods and %APPDATA%\SirFallenModded
@@ -41,12 +52,12 @@ npm run tauri dev                          # run it
 .\scripts\release.ps1                      # signed installer (see "Releasing" below)
 ```
 
-After changing `sir-fallen-sdk/loader/sfboot/boot.gd` or rebuilding Core (`sfmod build core`): `npm run sync-sdk`.
+After changing `../sf-sdk/loader/sfboot/*.gd` or rebuilding Core (`sfmod build core`, from `../mods/core`): `npm run sync-sdk`.
 Core is never in the Pi's mod list and can't be added from a file; `release.ps1` runs `sync-sdk` itself.
 
 ## Data
 
-`%LOCALAPPDATA%\SirFallenMods\`:
+The edition's folder in `%LOCALAPPDATA%` (`SirFallenModsNext` / `SirFallenMods`):
 - `settings.json`, `profiles.json`;
 - `mods\<id>\<version>.zip`, plus `local.json` for zips added from file;
 - `index_cache.json`;

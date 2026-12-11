@@ -1,6 +1,6 @@
 // override.cfg for the modded runtime folder. Godot reads it from next to the
 // exe at startup, before any script runs:
-//   - the modded save folder (SirFallenModded), and file logging;
+//   - the modded save folder (the edition's, edition.ts), and file logging;
 //   - the autoload order: every game autoload is erased (=null) and added
 //     again after SFBoot, so the bootstrap runs first. Setting a key to null
 //     erases it; adding it again puts it at the end of the order.
@@ -8,8 +8,8 @@
 // Written as text: Godot's ConfigFile drops null values.
 
 import type { AutoloadDecl, ExtensionDecl } from "./types.ts";
+import { EDITION } from "./edition.ts";
 
-export const MODDED_USER_DIR = "SirFallenModded";
 export const BOOT_PATH = "res://sfboot/boot.gd";
 
 /** The game's autoloads, in order: 3.000.007 (August 2026) plus two the Phase 0 test found in build 25522898. The Steam
@@ -52,6 +52,8 @@ export interface OverrideInput {
   profile: string;
   mods: CfgMod[]; // load order
   vanilla?: { name: string; path: string }[]; // VANILLA_AUTOLOADS plus learned ones
+  /** custom_user_dir_name: the edition's modded save folder unless given. */
+  userDir?: string;
 }
 
 function q(s: string): string {
@@ -99,7 +101,7 @@ export function overrideCfg(input: OverrideInput): string {
     "[application]",
     "",
     "config/use_custom_user_dir=true",
-    `config/custom_user_dir_name=${q(MODDED_USER_DIR)}`,
+    `config/custom_user_dir_name=${q(input.userDir ?? EDITION.moddedDir)}`,
     "",
     "[debug]",
     "",
