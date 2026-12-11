@@ -44,13 +44,14 @@ export const VANILLA_AUTOLOADS: { name: string; path: string }[] = [
 
 export interface CfgMod {
   id: string;
+  name?: string;
   autoloads: AutoloadDecl[];
   extensions: ExtensionDecl[];
 }
 
 export interface OverrideInput {
   profile: string;
-  mods: CfgMod[]; // load order
+  mods: CfgMod[]; // code mods, in load order
   vanilla?: { name: string; path: string }[]; // VANILLA_AUTOLOADS plus learned ones
   /** custom_user_dir_name: the edition's modded save folder unless given. */
   userDir?: string;
@@ -60,34 +61,52 @@ function q(s: string): string {
   return '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 }
 
+/**
+ * The autoload order (SPEC 6.4; sfmod.py override_cfg must match):
+ *   SFBoot; Core's early autoloads; every game autoload, pointing at the LAST
+ *   link of its chain if mods extend it; then the mods' own autoloads in load
+ *   order. v1 stubs: a real autoload of the same name replaces the stub and
+ *   goes at the end. Throws (with a message for the user) on an early autoload
+ *   outside Core, a name the game or the loader uses, or two mods adding one name.
+ */
 export function autoloadPlan(input: OverrideInput): { name: string; path: string; source: string }[] {
   const vanilla = input.vanilla ?? VANILLA_AUTOLOADS;
   const vanillaNames = new Set(vanilla.map((v) => v.name));
   const early: { name: string; path: string; source: string }[] = [];
-  const late = new Map<string, { name: string; path: string; source: string }>();
-  const extFor = new Map<string, string>(); // vanilla autoload name -> extension script
+  const late = new Map<string, { name: string; path: string; source: string; stub: boolean }>();
+  const top = new Map<string, string>(); // game autoload name -> script of its last link
+  const label = (m: CfgMod) => m.name || m.id;
   for (const m of input.mods) {
-    for (const e of m.extensions) if (e.autoload) extFor.set(e.autoload, e.script);
+    for (const e of m.extensions) if (e.autoload) top.set(e.autoload, e.script);
     for (const a of m.autoloads) {
-      if (vanillaNames.has(a.name) || a.name === "SFBoot") {
-        throw new Error(`${m.id} declares autoload ${a.name}, which is the game's or the loader's`);
+      if (vanillaNames.has(a.name) || a.name === "SFBoot" || (a.name === "SFCore" && m.id !== "core")) {
+        throw new Error(`${label(m)} adds an autoload called ${a.name}, which is the game's or the loader's.`);
       }
       const entry = { name: a.name, path: a.path, source: m.id };
       if (a.early) {
+        if (m.id !== "core") throw new Error(`${label(m)} has an early autoload (${a.name}); only Sir Fallen Core may.`);
         early.push(entry);
-      } else {
-        const prev = late.get(a.name);
-        // A stub is replaced by a real one of the same name, whatever the order.
-        if (prev && !a.stub) late.delete(a.name);
-        if (!prev || !a.stub) late.set(a.name, entry);
+        continue;
       }
+      const prev = late.get(a.name);
+      const stub = !!a.stub;
+      if (!prev) late.set(a.name, { ...entry, stub });
+      else if (prev.stub && !stub) {
+        // a real one replaces the stub, and goes at the end
+        late.delete(a.name);
+        late.set(a.name, { ...entry, stub });
+      } else if (!prev.stub && !stub) {
+        const other = input.mods.find((x) => x.id === prev.source);
+        throw new Error(`${other ? label(other) : prev.source} and ${label(m)} both add an autoload called ${a.name}. Turn one of them off.`);
+      }
+      // a stub after a real one (or after another stub): ignored
     }
   }
   const out = [{ name: "SFBoot", path: BOOT_PATH, source: "loader" }, ...early];
   for (const v of vanilla) {
-    out.push({ name: v.name, path: extFor.get(v.name) ?? v.path, source: extFor.has(v.name) ? "extension" : "game" });
+    out.push({ name: v.name, path: top.get(v.name) ?? v.path, source: top.has(v.name) ? "extension" : "game" });
   }
-  out.push(...late.values());
+  for (const l of late.values()) out.push({ name: l.name, path: l.path, source: l.source });
   return out;
 }
 

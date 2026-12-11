@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { FakeHost } from "./fakehost.ts";
 import { makeZip, man } from "./helpers.ts";
 import { Manager } from "../src/core/manager.ts";
+import { computeOverlap } from "../src/core/overlap.ts";
 import type { ModIndex } from "../src/core/types.ts";
 
 const STEAM = "C:\\Steam";
@@ -189,7 +190,7 @@ describe("Manager", () => {
     const g2 = await m.detectGame();
     if (typeof g2 === "string") throw new Error(g2);
     const c = man("core", "1.0.0", { game_builds: ["25522898"] });
-    const r = await m.chooseBuild(g2, { order: [{ id: "core", version: "1.0.0", sha256: "x", manifest: c, source: "index" }], autoEnabled: [], warnings: [] });
+    const r = await m.chooseBuild(g2, { order: [{ id: "core", version: "1.0.0", sha256: "x", manifest: c, source: "index" }], packs: [], autoEnabled: [], warnings: [], overlap: computeOverlap([]) });
     expect(r.buildId).toBe("25522898");
     expect(r.note).toMatch(/until they are updated/);
   });

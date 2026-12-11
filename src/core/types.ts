@@ -80,19 +80,26 @@ export interface Available {
   sha256: string;
   manifest: ModManifest;
   zipPath?: string; // present once downloaded / imported
-  /** builtin: Sir Fallen Core, shipped inside the manager (src/assets/core_zip.ts). */
-  source: "index" | "local" | "builtin";
+  /**
+   * builtin: Sir Fallen Core, shipped inside the manager (src/assets/core_zip.ts).
+   * local: a zip added from a file. dev: a mod folder, zipped again on Play (SPEC 8).
+   */
+  source: "index" | "local" | "dev" | "builtin";
 }
 
 export interface ProfileMod {
   enabled: boolean;
   pin?: string; // exact version, or undefined for "newest that fits"
+  /** When the index and a local copy both have this mod: which one (SPEC 8.2). Default index. */
+  source?: "index" | "local";
 }
 
 export interface Profile {
   name: string;
   mods: Record<string, ProfileMod>;
   configs: Record<string, Record<string, unknown>>;
+  /** Resource packs that are on, highest priority first (SPEC 7.5). */
+  packs?: string[];
 }
 
 export interface BootReport {
