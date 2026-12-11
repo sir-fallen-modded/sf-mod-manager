@@ -125,8 +125,7 @@
         "\\b(str_to_var|bytes_to_var_with_objects|dict_to_inst)\\b",
         "\\bload_resource_pack\\b",
         "\\btake_over_path\\b",
-        "\\bGDExtensionManager\\b",
-        "\\bJSON\\s*\\.\\s*(to_native|from_native)\\s*\\([^()]*,\\s*true\\b"
+        "\\bGDExtensionManager\\b"
       ],
       "names": [
         "Expression",

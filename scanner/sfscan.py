@@ -149,18 +149,34 @@ def _bad_name(name):
     return ""
 
 
+def _has_zip64_extra(extra):
+    while len(extra) >= 4:
+        hid = int.from_bytes(extra[0:2], "little")
+        ln = int.from_bytes(extra[2:4], "little")
+        if hid == 0x0001:
+            return True
+        extra = extra[4 + ln:]
+    return False
+
+
 def _is_zip64(raw, infos):
+    """zip64 end records, or a zip64 extra field in the central directory
+    or in any local file header."""
     tail = raw[-(1 << 16) - 128:]
     if b"PK\x06\x06" in tail or b"PK\x06\x07" in tail:
         return True
     for i in infos:
-        extra = i.extra
-        while len(extra) >= 4:
-            hid = int.from_bytes(extra[0:2], "little")
-            ln = int.from_bytes(extra[2:4], "little")
-            if hid == 0x0001:
+        if _has_zip64_extra(i.extra):
+            return True
+        o = i.header_offset
+        head = raw[o:o + 30]
+        if len(head) == 30 and head[:4] == b"PK\x03\x04":
+            if head[18:26] == b"\xff" * 8:
                 return True
-            extra = extra[4 + ln:]
+            nlen = int.from_bytes(head[26:28], "little")
+            elen = int.from_bytes(head[28:30], "little")
+            if _has_zip64_extra(raw[o + 30 + nlen:o + 30 + nlen + elen]):
+                return True
     return False
 
 
@@ -890,6 +906,14 @@ def scan_gd(col, rules, mod, file, text, mod_paths, ext_scripts):
                     col.add("dyn.call", file, line, text_l,
                             "%s() whose first argument isn't a written name. On an Object this calls a "
                             "method chosen at run time; on a Callable it is a normal call." % name)
+
+        # JSON.to_native(x, true) makes objects (and so can run code)
+        if name in ("to_native", "from_native") and prev == "." and prev2 == "JSON" and len(args) > 1:
+            s2, e2 = args[1]
+            if e2 - s2 == 1 and t[s2].val == "true":
+                col.add("dyn.code", file, line, text_l, "JSON.%s(..., true) can make objects with scripts." % name)
+            elif not (e2 - s2 == 1 and t[s2].val == "false"):
+                col.add("dyn.call", file, line, text_l, "JSON.%s() with allow_objects not plainly false." % name)
 
         # Engine.get_singleton("OS")
         if name == "get_singleton":
