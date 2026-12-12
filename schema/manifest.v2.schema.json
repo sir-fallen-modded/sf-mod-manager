@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "manifest.v2.schema.json",
+  "title": "Sir Fallen mod manifest v2 (SPEC section 1)",
+  "description": "A mod's manifest.json. Local mods may leave out licence and source; index listing needs them (mod-file.schema.json). Unknown fields are allowed (readers ignore them; sfmod check warns).",
+  "type": "object",
+  "required": ["manifest", "id", "name", "version", "description", "authors", "sf_api"],
+  "properties": {
+    "manifest": {"const": 2},
+    "id": {"$ref": "#/$defs/id"},
+    "name": {"type": "string", "minLength": 1, "maxLength": 40},
+    "version": {"$ref": "#/$defs/version"},
+    "type": {"enum": ["code", "pack"]},
+    "description": {"type": "string", "minLength": 1, "maxLength": 300},
+    "authors": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "licence": {"type": "string", "minLength": 1},
+    "license": {"type": "string", "minLength": 1},
+    "source": {"type": "string", "pattern": "^https://[^\\s]+$"},
+    "sf_api": {"type": "integer", "minimum": 1},
+    "game_builds": {"type": "array", "items": {"type": "string", "pattern": "^[0-9]+$"}},
+    "requires": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/id"},
+      "additionalProperties": {"type": "string", "minLength": 1}
+    },
+    "conflicts": {"$ref": "#/$defs/idList"},
+    "load_after": {"$ref": "#/$defs/idList"},
+    "load_before": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/id", "not": {"const": "core"}, "description_not": "load_before must not contain core"}
+    },
+    "order": {"type": "number"},
+    "autoloads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "path"],
+        "properties": {
+          "name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+          "path": {"type": "string", "pattern": "^res://"},
+          "early": {"type": "boolean"},
+          "stub": {"type": "boolean"}
+        }
+      }
+    },
+    "extensions": {"type": "array", "items": {"$ref": "#/$defs/extension"}},
+    "hooks": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "claims": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "reserved_actions": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "marks_runs_assisted": {"type": "boolean"},
+    "flags": {"type": "object", "additionalProperties": {"type": "boolean"}},
+    "help": {
+      "type": "object",
+      "properties": {
+        "about": {"type": ["string", "array"], "items": {"type": "string"}},
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["rows"],
+            "properties": {
+              "title": {"type": "string"},
+              "rows": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "string"}}}
+            }
+          }
+        }
+      }
+    },
+    "config": {"type": "object"},
+    "hidden": {"type": "boolean"},
+    "required": {"type": "boolean"},
+    "protected": {"type": "array", "items": {"type": "string", "pattern": "^res://.+:[A-Za-z_][A-Za-z0-9_]*$"}},
+    "pack": {
+      "type": "object",
+      "properties": {"preview": {"const": "preview.png"}},
+      "additionalProperties": false
+    },
+    "built": {"type": "string", "format": "date"}
+  },
+  "allOf": [
+    {
+      "if": {"required": ["type"], "properties": {"type": {"const": "pack"}}},
+      "then": {
+        "not": {
+          "anyOf": [
+            {"required": ["autoloads"]}, {"required": ["extensions"]}, {"required": ["hooks"]},
+            {"required": ["claims"]}, {"required": ["reserved_actions"]}, {"required": ["flags"]},
+            {"required": ["config"]}, {"required": ["marks_runs_assisted"]}, {"required": ["load_after"]},
+            {"required": ["load_before"]}, {"required": ["protected"]}
+          ]
+        },
+        "description_not": "a pack must not have code fields (autoloads, extensions, hooks, claims, reserved_actions, flags, config, marks_runs_assisted, load_after, load_before, protected)",
+        "properties": {
+          "requires": {"type": "object", "propertyNames": {"const": "core"}}
+        }
+      }
+    },
+    {
+      "if": {"not": {"required": ["id"], "properties": {"id": {"const": "core"}}}},
+      "then": {
+        "not": {"anyOf": [{"required": ["hidden"]}, {"required": ["required"]}, {"required": ["protected"]}]},
+        "description_not": "hidden, required and protected are Core only"
+      }
+    }
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,40}$"},
+    "idList": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+    "version": {"type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"},
+    "extension": {
+      "type": "object",
+      "required": ["target", "overrides"],
+      "properties": {
+        "target": {"type": "string", "pattern": "^res://.+\\.gd$"},
+        "script": {"type": "string", "pattern": "^res://.+\\.gd$"},
+        "autoload": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"},
+        "overrides": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}},
+        "replaces": {"type": "array", "items": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}},
+        "vanilla_methods": {"type": "array", "items": {"type": "string"}},
+        "replace": {"type": "string", "pattern": "^res://"},
+        "manual": {"type": "boolean"}
+      },
+      "anyOf": [{"required": ["script"]}, {"required": ["replace"]}],
+      "description_anyOf": "an extension needs a script"
+    }
+  }
+}
