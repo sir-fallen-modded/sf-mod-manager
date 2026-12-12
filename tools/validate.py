@@ -97,7 +97,8 @@ class Tree:
     @classmethod
     def from_dir(cls, root):
         files = {}
-        for rel in ("revoked.json", "reviewers.json", "index.config.json", "site/index-v2.json"):
+        for rel in ("revoked.json", "reviewers.json", "index.config.json", "site/index-v2.json",
+                    "keys/index_public.pem"):
             p = os.path.join(root, *rel.split("/"))
             if os.path.isfile(p):
                 with open(p, "r", encoding="utf-8") as f:
@@ -122,7 +123,7 @@ class Tree:
             return p.stdout.decode("utf-8", errors="replace")
         names = [n for n in git("ls-tree", "-r", "--name-only", ref).splitlines()
                  if n.startswith("mods/") or n in ("revoked.json", "reviewers.json", "index.config.json",
-                                                   "site/index-v2.json")]
+                                                   "site/index-v2.json", "keys/index_public.pem")]
         return cls({n: git("show", "%s:%s" % (ref, n)) for n in names})
 
     def mod_files(self):
@@ -456,8 +457,8 @@ def check_revocations(rep, revoked_obj, mods, base_revoked):
     return retired
 
 
-def check_site_index(rep, root, tree, base_tree, default_branch):
-    """Check 8."""
+def check_site_index(rep, root, tree, base_tree, default_branch, key_path=None):
+    """Check 8. key_path: the trusted public key (CI passes the base branch's)."""
     text = tree.files.get("site/index-v2.json")
     if text is None:
         rep.note("site/index-v2.json", "not there yet (Frogorian builds it with tools/build_index.py)")
@@ -472,14 +473,14 @@ def check_site_index(rep, root, tree, base_tree, default_branch):
             or not isinstance(wrapper.get("sig"), str):
         rep.err(where, "must be {\"index\": \"<JSON text>\", \"sig\": \"<base64>\"}")
         return
-    key_path = os.path.join(root, "keys", "index_public.pem")
+    key_path = key_path or os.path.join(root, "keys", "index_public.pem")
     if not os.path.isfile(key_path):
-        rep.err(where, "keys/index_public.pem is missing, so the signature can't be checked")
+        rep.err(where, "%s is missing, so the signature can't be checked" % key_path)
     else:
         with open(key_path, "r", encoding="utf-8") as f:
             pem = f.read()
         if not indexlib.rsa_verify(pem, wrapper["index"].encode("utf-8"), wrapper["sig"]):
-            rep.err(where, "the signature does not verify with keys/index_public.pem")
+            rep.err(where, "the signature does not verify with %s" % key_path)
     index = _parse(rep, where + " (index text)", wrapper["index"])
     if index is None:
         return
@@ -508,7 +509,7 @@ def check_site_index(rep, root, tree, base_tree, default_branch):
             pass
 
 
-def validate(root, base_tree=None, zsrc=None, default_branch=False, tree=None):
+def validate(root, base_tree=None, zsrc=None, default_branch=False, tree=None, key_path=None):
     rep = Report()
     tree = tree or Tree.from_dir(root)
     zsrc = zsrc or ZipSource(offline=True)
@@ -569,7 +570,9 @@ def validate(root, base_tree=None, zsrc=None, default_branch=False, tree=None):
                          % (a["name"], names[a["name"]]))
             names.setdefault(a.get("name"), mid)
 
-    check_site_index(rep, root, tree, base_tree, default_branch)
+    if base_tree is not None and base_tree.files.get("keys/index_public.pem") != tree.files.get("keys/index_public.pem"):
+        rep.err("keys/index_public.pem", "the index key changed. Only Frogorian changes it, in a commit of his own")
+    check_site_index(rep, root, tree, base_tree, default_branch, key_path)
     return rep
 
 
@@ -584,6 +587,7 @@ def main(argv=None):
     g2.add_argument("--offline", action="store_true", help="don't download; skip zip checks")
     ap.add_argument("--default-branch", action="store_true", help="strict: unreviewed versions fail")
     ap.add_argument("--summary", help="write a Markdown summary here (default: $GITHUB_STEP_SUMMARY)")
+    ap.add_argument("--trusted-key", help="public key for site/index-v2.json (default: <root>/keys/index_public.pem)")
     a = ap.parse_args(argv)
     try:
         base = None
@@ -599,7 +603,7 @@ def main(argv=None):
         zsrc = ZipSource(zips_dir=a.zips, offline=a.offline,
                          max_bytes=int(cfg.get("max_download_bytes", 200 << 20)),
                          timeout=float(cfg.get("download_timeout_seconds", 30)))
-        rep = validate(a.root, base, zsrc, a.default_branch)
+        rep = validate(a.root, base, zsrc, a.default_branch, key_path=a.trusted_key)
     except (RuntimeError, OSError) as e:
         print("validate: %s" % e, file=sys.stderr)
         return 2

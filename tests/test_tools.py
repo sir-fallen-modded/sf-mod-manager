@@ -479,6 +479,25 @@ class BuildAndSign(unittest.TestCase):
         self.assertFalse([e for e in rep.errors if "site/index-v2.json" in e], rep.text())
         self.assertTrue(has(rep.warnings, "out of date"))
 
+    def test_key_change_and_trusted_key(self):
+        self.assertEqual(self.build(), 0)
+        base = os.path.join(self.d, "base")
+        shutil.copytree(self.root, base)
+        # A PR swaps in its own key and its own signed index.
+        other = os.path.join(self.d, "attacker")
+        os.makedirs(other)
+        evil_priv, evil_pub = make_test_key(other)
+        shutil.copy(evil_pub, os.path.join(self.root, "keys", "index_public.pem"))
+        os.remove(self.out)
+        import io
+        from contextlib import redirect_stdout
+        with redirect_stdout(io.StringIO()):
+            build_index.main(["--root", self.root, "--key", evil_priv])
+        rep = validate.validate(self.root, validate.Tree.from_dir(base), validate.ZipSource(zips_dir=self.zips),
+                                key_path=os.path.join(base, "keys", "index_public.pem"))
+        self.assertTrue(has(rep.errors, "the index key changed"))
+        self.assertTrue(has(rep.errors, "signature does not verify"))
+
     def test_seq_must_rise(self):
         self.assertEqual(self.build(), 0)
         base = os.path.join(self.d, "base")
