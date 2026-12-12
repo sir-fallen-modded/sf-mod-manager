@@ -2,6 +2,7 @@
 // them), the signed index, profiles, and the loader's report.
 
 import type { OverlapReport } from "./overlap.ts";
+import type { Revocation, Retired } from "./revoke.ts";
 
 export interface AutoloadDecl {
   name: string;
@@ -60,19 +61,32 @@ export interface ModManifest {
   built?: string;
 }
 
+/** One mod version in the signed index (SPEC 9.2; v1 entries have no type/urls). */
 export interface IndexEntry {
   id: string;
   version: string;
+  type?: "code" | "pack";
   sha256: string;
   size: number;
+  /** Download URLs, tried in order (then the server's blob URL). Only allowed ones are kept (server.ts allowedUrl). */
+  urls?: string[];
+  source?: { repo?: string; commit?: string; tag?: string };
   manifest: ModManifest;
   changelog: string;
+  reviewed_by?: string[];
+  reviewed_at?: string;
 }
 
+/** The signed mod list: format 2 (SPEC 9.2), or the friends-test format 1. */
 export interface ModIndex {
   format: number;
-  generated: number;
+  /** v2: +1 on every signed build; the manager refuses a lower one than it accepted. */
+  seq?: number;
+  /** v2: ISO time; v1: unix seconds. */
+  generated: number | string;
   mods: IndexEntry[];
+  revoked?: Revocation[];
+  retired?: Retired[];
 }
 
 /** A mod version the manager can use: from the index, or a zip on disk. */
@@ -82,6 +96,9 @@ export interface Available {
   sha256: string;
   manifest: ModManifest;
   zipPath?: string; // present once downloaded / imported
+  /** index: where to download it (SPEC 9.2) and its size. */
+  urls?: string[];
+  size?: number;
   /**
    * builtin: Sir Fallen Core, shipped inside the manager (src/assets/core_zip.ts).
    * local: a zip added from a file. dev: a mod folder, zipped again on Play (SPEC 8).

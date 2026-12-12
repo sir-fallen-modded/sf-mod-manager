@@ -108,16 +108,26 @@ export class FakeHost implements Host {
   async sha256File(path: string) {
     return createHash("sha256").update(await this.readBytes(path)).digest("hex");
   }
-  async httpGetText(url: string): Promise<HttpResult> {
-    return this.http.get(url) ?? { status: 404, text: "" };
+  httpCalls: { url: string; headers: Record<string, string> }[] = [];
+  async httpGetText(url: string, headers: Record<string, string> = {}): Promise<HttpResult> {
+    this.httpCalls.push({ url, headers });
+    const r = this.http.get(url);
+    if (r && r.status === -1) throw new Error("connection refused");
+    return r ?? { status: 404, text: "" };
   }
-  async download(url: string, dest: string) {
-    const sha = url.split("/").pop()!;
-    const b = this.blobs.get(sha);
+  /** url -> bytes, or an HTTP status (checked before blobs) */
+  urls = new Map<string, Uint8Array | number>();
+  downloads: { url: string; headers: Record<string, string> }[] = [];
+  async download(url: string, dest: string, headers: Record<string, string> = {}, maxBytes?: number) {
+    this.downloads.push({ url, headers });
+    const u = this.urls.get(url);
+    if (typeof u === "number") return { status: u, sha256: "" };
+    const b = u ?? this.blobs.get(url.split("/").pop()!);
     if (!b) return { status: 404, sha256: "" };
+    if (maxBytes !== undefined && b.length > maxBytes) throw new Error("download is bigger than expected");
     this.writes.push(dest);
     this.put(dest, b);
-    return { status: 200, sha256: createHash("sha256").update(b).digest("hex") };
+    return { status: 200, sha256: createHash("sha256").update(b).digest("hex"), size: b.length };
   }
   async isProcessRunning() {
     return this.running;

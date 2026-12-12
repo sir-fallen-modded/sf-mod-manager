@@ -607,3 +607,7 @@ dialog .actions {
 .problems p.bad {
   color: var(--red);
 }
+.notice.bad {
+  background: var(--night);
+  color: var(--red);
+}

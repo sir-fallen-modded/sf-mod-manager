@@ -121,12 +121,12 @@ describe("Manager", () => {
 
   it("plays a profile: downloads and checks zips, writes override.cfg + launch file, starts the copy -- never touching Steam's folders", async () => {
     const h = world();
-    const bhopZip = makeZip({ "sfmods/bhop_fix/manifest.json": "{}" });
-    const idx = index({ "bhop_fix@1.0.0": bhopZip });
-    for (const e of idx.mods) h.blobs.set(e.sha256, bhopZip);
+    const tasZip = makeZip({ "sfmods/tas/manifest.json": JSON.stringify(man("tas", "1.0.0")) });
+    const idx = index({ "tas@1.0.0": tasZip });
+    for (const e of idx.mods) h.blobs.set(e.sha256, tasZip);
     const m = new Manager(h, "BOOT", CORE_ZIP);
     await m.saveSettings({ ...(await m.settings()), serverUrl: "http://pi:8790", gameKey: "k" });
-    const p = { name: "Test", mods: { bhop_fix: { enabled: true } }, configs: {} };
+    const p = { name: "Test", mods: { tas: { enabled: true } }, configs: {} };
     const r = await m.play(p, idx);
     if ("errors" in r) throw new Error(r.errors.join());
     const rt = `${HOME}\\runtime\\25522898`;
@@ -135,7 +135,10 @@ describe("Manager", () => {
     expect(cfg).toContain('SFBoot="*res://sfboot/boot.gd"');
     expect(cfg.indexOf("SFCore=")).toBeLessThan(cfg.indexOf('Utils="*'));
     const launch = JSON.parse(h.text(`${rt}\\sf_launch.json`));
-    expect(launch.mods.map((x: { id: string }) => x.id)).toEqual(["core", "bhop_fix"]);
+    expect(launch.mods.map((x: { id: string }) => x.id)).toEqual(["core", "tas"]);
+    expect(launch).toMatchObject({ format: 2, edition: "next", user_dir: "SirFallenModdedNext", server: "http://pi:8790" });
+    expect(launch.mods.map((x: { type: string; source: string }) => [x.type, x.source])).toEqual([["code", "builtin"], ["code", "index"]]);
+    expect(cfg).toContain('config/custom_user_dir_name="SirFallenModdedNext"');
     expect(launch.mods[0].zip).toBe(`${HOME}\\mods\\core\\1.0.0-builtin.zip`);
     expect(await h.readBytes(`${HOME}\\mods\\core\\1.0.0-builtin.zip`)).toEqual(CORE_ZIP);
     expect(r.notes.join()).toMatch(/modded save from a copy/);
@@ -148,12 +151,12 @@ describe("Manager", () => {
 
   it("refuses a download that isn't the signed file, and refuses to start twice", async () => {
     const h = world();
-    const bhopZip = makeZip({ "sfmods/bhop_fix/manifest.json": "{}" });
-    const idx = index({ "bhop_fix@1.0.0": bhopZip });
+    const tasZip = makeZip({ "sfmods/tas/manifest.json": JSON.stringify(man("tas", "1.0.0")) });
+    const idx = index({ "tas@1.0.0": tasZip });
     h.blobs.set(idx.mods[0].sha256, makeZip({ evil: "x" }));
     const m = new Manager(h, "B", CORE_ZIP);
     await m.saveSettings({ ...(await m.settings()), serverUrl: "http://pi" });
-    await expect(m.play({ name: "p", mods: { bhop_fix: { enabled: true } }, configs: {} }, idx)).rejects.toThrow(/isn't the file/);
+    await expect(m.play({ name: "p", mods: { tas: { enabled: true } }, configs: {} }, idx)).rejects.toThrow(/isn't the file/);
     h.running = true;
     expect(await m.play({ name: "p", mods: {}, configs: {} }, idx)).toEqual({ errors: ["Sir Fallen is already running. Close it first."] });
   });

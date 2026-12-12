@@ -46,8 +46,8 @@ export class TauriHost implements Host {
   httpGetText(url: string, headers: Record<string, string>) {
     return invoke<HttpResult>("http_get_text", { url, headers });
   }
-  download(url: string, dest: string, headers: Record<string, string>) {
-    return invoke<{ status: number; sha256: string }>("download", { url, dest, headers });
+  download(url: string, dest: string, headers: Record<string, string>, maxBytes?: number) {
+    return invoke<{ status: number; sha256: string; size: number }>("download", { url, dest, headers, maxBytes: maxBytes ?? null });
   }
   isProcessRunning(exeName: string) {
     return invoke<boolean>("is_process_running", { exeName });

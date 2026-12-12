@@ -33,8 +33,12 @@ export interface Host {
   removeFile(path: string): Promise<void>;
   sha256File(path: string): Promise<string>;
   httpGetText(url: string, headers: Record<string, string>): Promise<HttpResult>;
-  /** Downloads to dest (via a temp file); returns the HTTP status and the file's SHA-256. */
-  download(url: string, dest: string, headers: Record<string, string>): Promise<{ status: number; sha256: string }>;
+  /**
+   * Downloads to dest (streamed through a temp file, never all in memory);
+   * returns the HTTP status, the file's SHA-256 and size. With maxBytes, a
+   * longer download is stopped and fails.
+   */
+  download(url: string, dest: string, headers: Record<string, string>, maxBytes?: number): Promise<{ status: number; sha256: string; size?: number }>;
   isProcessRunning(exeName: string): Promise<boolean>;
   spawn(exe: string, args: string[], cwd: string): Promise<number>;
   openPath(path: string): Promise<void>;

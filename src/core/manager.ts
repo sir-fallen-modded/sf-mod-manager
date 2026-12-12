@@ -10,13 +10,13 @@ import { parseAppManifest, steamLibraries } from "./vdf.ts";
 import { overrideCfg, VANILLA_AUTOLOADS, autoloadPlan } from "./overridecfg.ts";
 import { EDITION, type Edition } from "./edition.ts";
 import { resolveProfile, isError, CORE_ID, type Resolved } from "./resolve.ts";
-import { openIndex, sha256Hex } from "./trust.ts";
-import { serverBase, serverHeaders } from "./server.ts";
+import { openIndex, sha256Hex, MODS_PUBLIC_KEY_PEM } from "./trust.ts";
+import { serverBase, serverHeaders, headersFor, httpProblem, allowedUrl } from "./server.ts";
 import { zipManifest } from "./zipread.ts";
 import { readManifest, checkManifest, modType } from "./manifest.ts";
 import { checkModZip, MAX_TOTAL } from "./zipcheck.ts";
 import { zipDevFolder } from "./devzip.ts";
-import { revocationFor, type Revocation } from "./revoke.ts";
+import { revocationFor, BUILT_IN_RETIRED, type Revocation } from "./revoke.ts";
 import { compareVersions } from "./semver.ts";
 import type { Available, BootReport, ModIndex, ModManifest, Profile } from "./types.ts";
 
@@ -83,6 +83,22 @@ export interface LocalMod {
   added: string;
 }
 
+/** The day a list was made, for "Offline: using the mod list from ...". */
+export function listDate(idx: ModIndex): string {
+  const d = typeof idx.generated === "number" ? new Date(idx.generated * 1000) : new Date(idx.generated);
+  return isNaN(d.getTime()) ? "before" : d.toISOString().slice(0, 10);
+}
+
+/** One mod in sf_launch.json (SPEC 9.5). */
+export interface LaunchMod {
+  id: string;
+  version: string;
+  type: "code" | "pack";
+  source: "builtin" | "index" | "local" | "dev";
+  zip: string;
+  sha256: string;
+}
+
 export class Manager {
   /** The loader's files, name -> source (src/assets/sfboot/*.gd: boot.gd, packs.gd, ...). */
   loaderFiles: Record<string, string>;
@@ -106,6 +122,9 @@ export class Manager {
 
   /** Which copy of the manager this is: folder names, server (edition.ts). */
   edition: Edition = EDITION;
+
+  /** The public key the signed mod list must verify with (trust.ts; tests use their own). */
+  indexKey: string = MODS_PUBLIC_KEY_PEM;
 
   private coreInfo: Promise<{ version: string; sha256: string; manifest: ModManifest } | null> | null = null;
 
@@ -386,34 +405,198 @@ export class Manager {
   // --- mods -------------------------------------------------------------------
 
   private headers(s: Settings): Record<string, string> {
-    return serverHeaders(s);
+    return serverHeaders(s, this.edition);
   }
 
-  async fetchIndex(): Promise<ModIndex | string> {
+  // --- the signed mod list (SPEC 9) --------------------------------------------
+
+  /** Where the v2 list is fetched from, in order: a server named in settings.json, then the edition's. */
+  async indexUrls(): Promise<string[]> {
     const s = await this.settings();
-    let r;
-    try {
-      r = await this.host.httpGetText(serverBase(s) + "/api/mods/index", this.headers(s));
-    } catch (e) {
-      return `Couldn't reach the server: ${e}`;
-    }
-    if (r.status !== 200) return `The server answered ${r.status}.`;
-    let payload: unknown;
-    try {
-      payload = JSON.parse(r.text);
-    } catch {
-      return "The server's answer isn't JSON.";
-    }
-    const idx = await openIndex(payload);
-    if (typeof idx !== "string") await this.writeJson(join(await this.home(), "index_cache.json"), payload);
-    return idx;
+    const urls = s.serverUrl.trim() ? [serverBase(s, this.edition) + "/api/mods/index-v2"] : [];
+    return [...new Set([...urls, ...this.edition.indexUrls])];
   }
 
+  /** The highest v2 `seq` this manager accepted (<home>\index_seq.json), or null if none yet. */
+  async storedSeq(): Promise<number | null> {
+    const j = await this.readJson<{ seq?: unknown }>(join(await this.home(), "index_seq.json"), {});
+    return typeof j.seq === "number" ? j.seq : null;
+  }
+
+  /** v2 lists only: refuses one older than the newest accepted (a replayed list could hide a withdrawal). */
+  private async seqProblem(idx: ModIndex): Promise<string> {
+    const stored = await this.storedSeq();
+    if (idx.format !== 2) return stored === null ? "" : "The server sent an old-format mod list; ignoring it.";
+    if (stored !== null && (idx.seq ?? -1) < stored) return "The mod list is older than the list you have; ignoring it.";
+    return "";
+  }
+
+  private async accept(payload: unknown, idx: ModIndex): Promise<void> {
+    const home = await this.home();
+    await this.writeJson(join(home, "index_cache.json"), payload);
+    if (idx.format === 2 && (idx.seq ?? 0) >= ((await this.storedSeq()) ?? -1)) await this.writeJson(join(home, "index_seq.json"), { seq: idx.seq });
+    this.revocations = idx.revoked ?? [];
+  }
+
+  /**
+   * Fetches the signed list: every v2 URL in order; if none works and this
+   * manager has never accepted a v2 list, the old v1 endpoint; otherwise the
+   * cached copy (signature and seq checked again). Returns the list and a note
+   * for the window ("Offline: ...", "server busy"), or why there is none.
+   */
+  async fetchIndex(): Promise<{ index: ModIndex; note: string; fresh: boolean } | string> {
+    const s = await this.settings();
+    const problems: string[] = [];
+    let busy = false;
+    const tryUrl = async (url: string, v1: boolean): Promise<ModIndex | null> => {
+      let r;
+      try {
+        r = await this.host.httpGetText(url, headersFor(url, s, this.edition));
+      } catch (e) {
+        problems.push(`Couldn't reach the server: ${e}`);
+        return null;
+      }
+      if (r.status === 429 || r.status === 503) busy = true;
+      if (r.status !== 200) {
+        problems.push(httpProblem(r.status));
+        return null;
+      }
+      let payload: unknown;
+      try {
+        payload = JSON.parse(r.text);
+      } catch {
+        problems.push("The server's answer isn't JSON.");
+        return null;
+      }
+      const idx = await openIndex(payload, this.indexKey, this.edition);
+      if (typeof idx === "string") {
+        problems.push(idx);
+        return null;
+      }
+      if (!v1 && idx.format !== 2) {
+        problems.push("The v2 address sent a v1 mod list; ignoring it.");
+        return null;
+      }
+      const seq = await this.seqProblem(idx);
+      if (seq) {
+        problems.push(seq);
+        return null;
+      }
+      await this.accept(payload, idx);
+      return idx;
+    };
+    for (const url of await this.indexUrls()) {
+      const idx = await tryUrl(url, false);
+      if (idx) return { index: idx, note: "", fresh: true };
+    }
+    // The friends-test endpoint, only until this manager has seen a v2 list.
+    if ((await this.storedSeq()) === null) {
+      const idx = await tryUrl(serverBase(s, this.edition) + "/api/mods/index", true);
+      if (idx) return { index: idx, note: "", fresh: true };
+    }
+    const cached = await this.cachedIndex();
+    const why = busy ? "The server is busy. Try again later." : problems.find((p) => !p.startsWith("Couldn't reach")) ?? "Couldn't reach the server.";
+    if (cached) return { index: cached, note: `${busy ? why + " " : ""}Offline: using the mod list from ${listDate(cached)}.`, fresh: false };
+    return why;
+  }
+
+  /** The last accepted list, checked again (signature, format, seq). */
   async cachedIndex(): Promise<ModIndex | null> {
     const payload = await this.readJson<unknown>(join(await this.home(), "index_cache.json"), null);
     if (!payload) return null;
-    const idx = await openIndex(payload);
-    return typeof idx === "string" ? null : idx;
+    const idx = await openIndex(payload, this.indexKey, this.edition);
+    if (typeof idx === "string" || (await this.seqProblem(idx))) return null;
+    this.revocations = idx.revoked ?? [];
+    return idx;
+  }
+
+  /**
+   * After a list is accepted (fresh or cached) and at start: withdrawn mods
+   * (SPEC 9.4) are turned off in every profile, their zips deleted and local
+   * copies removed; retired ids (SPEC 1.3, 4) leave the profiles. Returns the
+   * notices to show; each is returned only once (<home>\notices_seen.json).
+   */
+  async applyIndexRules(idx: ModIndex | null): Promise<string[]> {
+    const home = await this.home();
+    const seenPath = join(home, "notices_seen.json");
+    const seen = new Set(await this.readJson<string[]>(seenPath, []));
+    const notices: string[] = [];
+    const notice = (key: string, text: string) => {
+      if (seen.has(key)) return;
+      seen.add(key);
+      notices.push(text);
+    };
+    const revs = idx?.revoked ?? this.revocations;
+    this.revocations = revs;
+    const noticed = new Set<string>(); // ids already named in this pass
+    const said = (r: Revocation, id: string, name: string, version: string) => {
+      noticed.add(id);
+      notice(`revoked:${r.sha256 ?? r.id}:${id}:${version}`, `${name}${version ? " " + version : ""} was withdrawn: ${r.reason}. It has been turned off.`);
+    };
+
+    // local copies
+    for (const lm of await this.localMods()) {
+      const r = revocationFor(revs, { id: lm.id, version: lm.version, sha256: lm.kind === "zip" ? lm.sha256 : undefined });
+      if (!r) continue;
+      await this.removeLocalMod(lm.id, lm.version);
+      said(r, lm.id, readManifest(lm.manifest).name, lm.version);
+    }
+    // downloaded zips
+    const shaRevs = revs.some((r) => r.sha256);
+    for (const d of await this.host.listDir(join(home, "mods"))) {
+      if (!d.isDir || d.name === CORE_ID) continue;
+      for (const f of await this.host.listDir(join(home, "mods", d.name))) {
+        const m = /^(\d+\.\d+\.\d+)\.zip$/.exec(f.name);
+        if (f.isDir || !m) continue;
+        const path = join(home, "mods", d.name, f.name);
+        const sha = shaRevs ? await this.host.sha256File(path) : undefined;
+        const r = revocationFor(revs, { id: d.name, version: m[1], sha256: sha });
+        if (!r) continue;
+        await this.host.removeFile(path);
+        said(r, d.name, d.name, m[1]);
+      }
+    }
+    // profiles: off when nothing that can run is left; pins to a withdrawn version go
+    const { profiles, active } = await this.profiles();
+    const avail = await this.available(idx);
+    const retired = [...BUILT_IN_RETIRED, ...(idx?.retired ?? [])];
+    let changed = false;
+    for (const p of profiles) {
+      for (const t of retired) {
+        if (p.mods[t.id] || p.packs?.includes(t.id)) {
+          delete p.mods[t.id];
+          delete p.configs[t.id];
+          p.packs = p.packs?.filter((x) => x !== t.id);
+          changed = true;
+          notice(`retired:${t.id}`, t.note);
+        }
+      }
+      for (const [id, pm] of Object.entries(p.mods)) {
+        const versions = avail.filter((a) => a.id === id);
+        if (pm.pin && revocationFor(revs, { id, version: pm.pin }) && !versions.some((a) => a.version === pm.pin)) {
+          delete pm.pin;
+          changed = true;
+        }
+        const r = revs.find((x) => x.id === id);
+        if (!r || versions.length) continue;
+        if (pm.enabled || p.packs?.includes(id)) {
+          pm.enabled = false;
+          p.packs = p.packs?.filter((x) => x !== id);
+          changed = true;
+          if (!noticed.has(id)) said(r, id, id, r.version ?? "");
+        }
+      }
+    }
+    if (changed) await this.saveProfiles({ active, profiles });
+    if (notices.length) await this.writeJson(seenPath, [...seen]);
+    return notices;
+  }
+
+  /** id -> why, for the resolver's error about a withdrawn mod. */
+  withdrawnReasons(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const r of this.revocations) if (r.id && !out[r.id]) out[r.id] = r.reason;
+    return out;
   }
 
   zipPathFor(home: string, id: string, version: string, local = false): string {
@@ -570,7 +753,7 @@ export class Manager {
       if (e.id === CORE_ID) continue;
       if (revocationFor(this.revocations, e)) continue;
       const p = this.zipPathFor(home, e.id, e.version);
-      out.push({ id: e.id, version: e.version, sha256: e.sha256, manifest: readManifest(e.manifest), zipPath: (await this.host.exists(p)) ? p : undefined, source: "index" });
+      out.push({ id: e.id, version: e.version, sha256: e.sha256, manifest: readManifest(e.manifest), zipPath: (await this.host.exists(p)) ? p : undefined, source: "index", urls: e.urls ?? [], size: e.size });
     }
     return out;
   }
@@ -599,14 +782,44 @@ export class Manager {
       return p;
     }
     if (a.source === "local" || a.source === "dev") throw new Error(`${a.manifest.name}'s local zip changed or is gone; add it again.`);
+    // SPEC 9.2: the entry's URLs in order, then the server's blob address. Each
+    // download must have the signed sha256 and size, or it's deleted and the
+    // next one is tried. The game key goes only to the server's own host.
     const s = await this.settings();
-    const r = await this.host.download(serverBase(s) + "/api/mods/blob/" + a.sha256, p, this.headers(s));
-    if (r.status !== 200) throw new Error(`Downloading ${a.manifest.name} failed (HTTP ${r.status}).`);
-    if (r.sha256 !== a.sha256) {
-      await this.host.removeFile(p);
-      throw new Error(`${a.manifest.name} downloaded, but it isn't the file the signed mod list names. Not using it.`);
+    const urls = [...new Set([...(a.urls ?? []).filter((u) => allowedUrl(u, this.edition)), serverBase(s, this.edition) + "/api/mods/blob/" + a.sha256])];
+    let busy = false;
+    const why: string[] = [];
+    for (const url of urls) {
+      let r;
+      try {
+        r = await this.host.download(url, p, headersFor(url, s, this.edition), a.size ? a.size : undefined);
+      } catch (e) {
+        why.push(String(e instanceof Error ? e.message : e));
+        await this.host.removeFile(p).catch(() => {});
+        continue;
+      }
+      if (r.status === 429 || r.status === 503) busy = true;
+      if (r.status !== 200) {
+        why.push(`HTTP ${r.status}`);
+        continue;
+      }
+      if (r.sha256 !== a.sha256 || (a.size && r.size !== undefined && r.size !== a.size)) {
+        await this.host.removeFile(p);
+        why.push("not the file the signed mod list names");
+        continue;
+      }
+      // the right file; still never take an unsafe zip (SPEC 8.3)
+      const check = await checkModZip(await this.host.readBytes(p), { local: true });
+      const unsafe = check.problems.filter((x) => !x.startsWith("manifest:"));
+      if (unsafe.length) {
+        await this.host.removeFile(p);
+        throw new Error(`${a.manifest.name} ${a.version} isn't a safe mod zip (${unsafe[0]}). Not using it.`);
+      }
+      return p;
     }
-    return p;
+    if (busy) throw new Error(`Couldn't download ${a.manifest.name}: the server is busy. Try again later.`);
+    if (why.includes("not the file the signed mod list names")) throw new Error(`${a.manifest.name} downloaded, but it isn't the file the signed mod list names. Not using it.`);
+    throw new Error(`Downloading ${a.manifest.name} failed (${why.join("; ") || "no address"}).`);
   }
 
   /** Newer index versions than what each profile mod resolved to. */
@@ -643,7 +856,7 @@ export class Manager {
   async prepare(profile: Profile, index: ModIndex | null): Promise<{ resolved: Resolved; game: GameInfo; buildId: string; notes: string[] } | { errors: string[] }> {
     const game = await this.detectGame();
     if (typeof game === "string") return { errors: [game] };
-    const r = resolveProfile(profile, await this.available(index), game.buildId);
+    const r = resolveProfile(profile, await this.available(index), game.buildId, { withdrawn: this.withdrawnReasons() });
     if (isError(r)) return r;
     const { buildId, note } = await this.chooseBuild(game, r);
     return { resolved: r, game, buildId, notes: [...r.warnings, ...(note ? [note] : [])] };
@@ -655,12 +868,15 @@ export class Manager {
     const { resolved, game, buildId, notes } = prep;
     if (await this.host.isProcessRunning(GAME_EXE)) return { errors: ["Sir Fallen is already running. Close it first."] };
 
+    // Launch file v2 (SPEC 9.5): code mods in load order, then packs, highest priority first.
     onStep("Checking mods");
-    const mods = [];
-    for (const a of resolved.order) {
+    const mods: LaunchMod[] = [];
+    for (const a of [...resolved.order, ...resolved.packs]) {
       onStep(`Getting ${a.manifest.name} ${a.version}`);
       const { zip, sha256 } = await this.ensureZip(a);
-      mods.push({ id: a.id, version: a.version, zip, sha256 });
+      const r = revocationFor(this.revocations, { id: a.id, version: a.version, sha256 });
+      if (r) return { errors: [`${a.manifest.name} ${a.version} was withdrawn: ${r.reason}.`] };
+      mods.push({ id: a.id, version: a.version, type: modType(a.manifest), source: a.source, zip, sha256 });
     }
 
     onStep("Preparing the modded game");
@@ -678,13 +894,16 @@ export class Manager {
     const reportPath = join(runtime, "sf_report.json");
     await this.host.removeFile(reportPath);
     const launch = {
-      format: 1,
+      format: 2,
       profile: profile.name,
+      edition: this.edition.name,
+      user_dir: this.edition.moddedDir,
       game_build: buildId,
+      server: serverBase(await this.settings(), this.edition),
       mods,
       configs: profile.configs,
       report: reportPath,
-      planned_autoloads: autoloadPlan({ profile: profile.name, mods: cfgMods, vanilla }).map((a) => a.name),
+      planned_autoloads: autoloadPlan({ profile: profile.name, mods: cfgMods, vanilla, userDir: this.edition.moddedDir }).map((a) => a.name),
     };
     const launchPath = join(runtime, "sf_launch.json");
     await this.host.writeText(launchPath, JSON.stringify(launch, null, 2));

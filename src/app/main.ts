@@ -61,6 +61,7 @@ const S = {
   lastRuntime: "", // the runtime folder of the last Launch (Settings: Open runtime folder)
   lastReport: [] as ReportLine[], // what the loader said about the last launch (Settings)
   localPaths: {} as Record<string, string>, // dev folders by mod id (Mods page)
+  notices: [] as string[], // withdrawn mods, retired ones (red, until closed)
   managerUpdate: null as null | {
     version: string;
     state: "found" | "downloading" | "installing" | "failed";
@@ -93,6 +94,16 @@ function setStatus(s: string) {
 }
 
 // --- loading -----------------------------------------------------------------
+
+/** Withdrawn and retired mods (SPEC 9.4, 4): turned off; their notices shown once. */
+async function applyIndexRules() {
+  const fresh = await mgr.applyIndexRules(S.index);
+  if (fresh.length) {
+    S.notices.push(...fresh);
+    S.profiles = await mgr.profiles();
+  }
+  await refreshAvailable();
+}
 
 async function refreshAvailable() {
   S.available = await mgr.available(S.index);
@@ -134,7 +145,8 @@ async function loadAll() {
   S.game = await mgr.detectGame();
   S.saves = await mgr.saveInfo();
   S.index = preview ? preview.index : await mgr.cachedIndex();
-  await refreshAvailable();
+  if (preview) await refreshAvailable();
+  else await applyIndexRules();
   await learnFromLastRun();
   S.loaded = true;
   render();
@@ -189,19 +201,19 @@ async function showWindow() {
 }
 
 async function refreshIndex(loud: boolean) {
-  const idx = await mgr.fetchIndex();
-  if (typeof idx === "string") {
-    S.indexError = idx;
-    if (loud) setStatus(idx);
+  const r = await mgr.fetchIndex();
+  if (typeof r === "string") {
+    S.indexError = r;
+    if (loud) setStatus(r);
   } else {
-    S.index = idx;
-    S.indexError = "";
-    if (loud) setStatus(`Mod list updated: ${idx.mods.length} mod version(s).`);
+    S.index = r.index;
+    S.indexError = r.note; // "Offline: using the mod list from ..." (or "" when fresh)
+    if (loud) setStatus(r.note || `Mod list updated: ${r.index.mods.length} mod version(s).`);
   }
-  await refreshAvailable();
+  await applyIndexRules();
   // With a fresh list, mods that exist nowhere any more (removed, or merged into
   // another mod) leave the profiles instead of blocking Launch.
-  if (typeof idx !== "string") {
+  if (typeof r !== "string" && r.fresh) {
     const gone = pruneGoneMods(S.profiles.profiles, new Set(S.available.map((a) => a.id)));
     if (gone.length) {
       await saveProfiles();
@@ -366,6 +378,7 @@ function render() {
       </div>
     </header>
     ${S.managerUpdate ? `<div class="notice" id="update-notice">${updateNotice()}</div>` : ""}
+    ${S.notices.map((n, i) => `<div class="notice bad"><span>${h(n)}</span> <button class="btn" data-act="close-notice" data-i="${i}">OK</button></div>`).join("")}
     ${!keyConfigured() ? `<div class="notice warn"><span>This build has no mod-index key yet, so it can't use the online mod list.</span></div>` : ""}
     ${
       sv?.standaloneLEExists && !sv.standaloneLEImported
@@ -787,6 +800,9 @@ async function act(el: HTMLElement) {
       setStatus("Removed the local copy.");
       break;
     }
+    case "close-notice":
+      S.notices.splice(Number(el.dataset.i), 1);
+      break;
     case "get-update":
       await installManagerUpdate();
       return;

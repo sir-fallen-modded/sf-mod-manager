@@ -7,7 +7,8 @@
 // public/sf-sdk/keys/mods_public.pem (`npm run set-keys` puts it here); the
 // live edition trusts Frogorian's current key, so friends' managers keep working.
 
-import { EDITION } from "./edition.ts";
+import { EDITION, type Edition } from "./edition.ts";
+import { allowedUrl } from "./server.ts";
 import type { ModIndex } from "./types.ts";
 
 // The TEST key. TODO while it says REPLACE_WITH: the test key pair
@@ -64,8 +65,14 @@ export async function verifySignature(text: string, sigB64: string, pem = MODS_P
   }
 }
 
-/** The server's {index, sig} -> the index, or an error saying why not. */
-export async function openIndex(payload: unknown, pem = MODS_PUBLIC_KEY_PEM): Promise<ModIndex | string> {
+/**
+ * The server's {index, sig} -> the index, or an error saying why not. The
+ * signature is checked over the text exactly as received (never re-serialised).
+ * Format 2 (SPEC 9.2) and the friends-test format 1 are read; for v2 every
+ * entry is checked (sha256, id, version, manifest v2, type) and download URLs
+ * the edition doesn't allow are dropped.
+ */
+export async function openIndex(payload: unknown, pem = MODS_PUBLIC_KEY_PEM, ed: Edition = EDITION): Promise<ModIndex | string> {
   if (!payload || typeof payload !== "object") return "The server's answer isn't a mod list.";
   const p = payload as { index?: unknown; sig?: unknown };
   if (typeof p.index !== "string" || typeof p.sig !== "string") return "The server's answer isn't a mod list.";
@@ -77,10 +84,27 @@ export async function openIndex(payload: unknown, pem = MODS_PUBLIC_KEY_PEM): Pr
   } catch {
     return "The mod list is signed but isn't valid JSON.";
   }
-  if (idx.format !== 1 || !Array.isArray(idx.mods)) return "The mod list is in a format this manager doesn't know; update the manager.";
-  for (const m of idx.mods) {
-    if (!/^[0-9a-f]{64}$/.test(m.sha256) || m.manifest?.id !== m.id) return `The mod list has a bad entry (${m.id}).`;
+  if (!idx || typeof idx !== "object" || (idx.format !== 1 && idx.format !== 2) || !Array.isArray(idx.mods)) {
+    return "The mod list is in a format this manager doesn't know; update the manager.";
   }
+  for (const m of idx.mods) {
+    if (!m || typeof m.id !== "string" || typeof m.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(m.sha256) || m.manifest?.id !== m.id) {
+      return `The mod list has a bad entry (${m?.id}).`;
+    }
+  }
+  if (idx.format === 1) return idx;
+
+  if (typeof idx.seq !== "number" || !Number.isInteger(idx.seq) || idx.seq < 0) return "The mod list has no valid seq number.";
+  for (const m of idx.mods) {
+    const type = m.type ?? "code";
+    if (m.manifest.version !== m.version || m.manifest.manifest !== 2 || (m.manifest.type ?? "code") !== type || (type !== "code" && type !== "pack")) {
+      return `The mod list has a bad entry (${m.id} ${m.version}).`;
+    }
+    if (typeof m.size !== "number" || m.size < 0) return `The mod list has a bad entry (${m.id} ${m.version}: size).`;
+    m.urls = (Array.isArray(m.urls) ? m.urls : []).filter((u) => typeof u === "string" && allowedUrl(u, ed));
+  }
+  idx.revoked = (Array.isArray(idx.revoked) ? idx.revoked : []).filter((r) => r && typeof r === "object" && typeof r.reason === "string");
+  idx.retired = (Array.isArray(idx.retired) ? idx.retired : []).filter((r) => r && typeof r.id === "string");
   return idx;
 }
 

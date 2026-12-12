@@ -21,10 +21,16 @@ export function newProfile(name: string): Profile {
 export function pruneGoneMods(profiles: Profile[], existing: Set<string>): { profile: string; id: string }[] {
   const removed: { profile: string; id: string }[] = [];
   for (const p of profiles) {
+    for (const id of p.packs ?? []) {
+      if (existing.has(id) || id in p.mods) continue;
+      p.packs = p.packs!.filter((x) => x !== id);
+      removed.push({ profile: p.name, id });
+    }
     for (const id of Object.keys(p.mods)) {
       if (existing.has(id)) continue;
       delete p.mods[id];
       delete p.configs[id];
+      if (p.packs) p.packs = p.packs.filter((x) => x !== id);
       removed.push({ profile: p.name, id });
     }
   }

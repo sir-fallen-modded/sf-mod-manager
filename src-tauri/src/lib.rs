@@ -116,6 +116,7 @@ struct HttpResult {
 struct DownloadResult {
     status: u16,
     sha256: String,
+    size: u64,
 }
 
 #[tauri::command]
@@ -316,23 +317,59 @@ async fn http_get_text(url: String, headers: HashMap<String, String>) -> Res<Htt
     Ok(HttpResult { status, text })
 }
 
+/// Streams the body to a temp file next to dest while hashing it, then renames
+/// it into place: a big mod zip is never held in memory. With max_bytes, a
+/// longer body is stopped and the temp file deleted.
 #[tauri::command]
-async fn download(url: String, dest: String, headers: HashMap<String, String>) -> Res<DownloadResult> {
+async fn download(url: String, dest: String, headers: HashMap<String, String>, max_bytes: Option<u64>) -> Res<DownloadResult> {
     check_write(&dest)?;
     let mut req = client()?.get(&url);
     for (k, v) in headers {
         req = req.header(k, v);
     }
-    let r = req.send().await.map_err(err)?;
+    let mut r = req.send().await.map_err(err)?;
     let status = r.status().as_u16();
     if status != 200 {
-        return Ok(DownloadResult { status, sha256: String::new() });
+        return Ok(DownloadResult { status, sha256: String::new(), size: 0 });
     }
-    let bytes = r.bytes().await.map_err(err)?;
-    let mut h = Sha256::new();
-    h.update(&bytes);
-    atomic_write(Path::new(&dest), &bytes)?;
-    Ok(DownloadResult { status, sha256: hex::encode(h.finalize()) })
+    if let (Some(max), Some(len)) = (max_bytes, r.content_length()) {
+        if len > max {
+            return Err(format!("the download is {} bytes; the mod list says {}", len, max));
+        }
+    }
+    let path = Path::new(&dest);
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(err)?;
+    }
+    let tmp = path.with_extension("sfmm-dl");
+    let result: Res<(String, u64)> = async {
+        let mut f = fs::File::create(&tmp).map_err(err)?;
+        let mut h = Sha256::new();
+        let mut size: u64 = 0;
+        while let Some(chunk) = r.chunk().await.map_err(err)? {
+            size += chunk.len() as u64;
+            if let Some(max) = max_bytes {
+                if size > max {
+                    return Err(format!("the download is bigger than the {} bytes the mod list says", max));
+                }
+            }
+            h.update(&chunk);
+            f.write_all(&chunk).map_err(err)?;
+        }
+        f.sync_all().map_err(err)?;
+        Ok((hex::encode(h.finalize()), size))
+    }
+    .await;
+    match result {
+        Ok((sha256, size)) => {
+            fs::rename(&tmp, path).map_err(err)?;
+            Ok(DownloadResult { status, sha256, size })
+        }
+        Err(e) => {
+            let _ = fs::remove_file(&tmp);
+            Err(e)
+        }
+    }
 }
 
 #[tauri::command]
