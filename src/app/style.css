@@ -611,3 +611,16 @@ dialog .actions {
   background: var(--night);
   color: var(--red);
 }
+.packs-head {
+  margin-top: 28px;
+  font-size: 20px;
+}
+.mod .order {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mod .order .btn {
+  padding: 2px 10px;
+  font-size: 11px;
+}

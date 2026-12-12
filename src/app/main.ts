@@ -12,7 +12,7 @@ import { EDITION } from "../core/edition.ts";
 import { TauriHost } from "./tauri_host.ts";
 import { Manager, type GameInfo, type LocalMod, type SaveInfo, type Settings } from "../core/manager.ts";
 import { resolveProfile, isError, CORE_ID } from "../core/resolve.ts";
-import { shareCode, parseShareCode, newProfile, uniqueName, pruneGoneMods } from "../core/profiles.ts";
+import { shareCode, parseShareCode, newProfile, uniqueName, pruneGoneMods, togglePack, movePack } from "../core/profiles.ts";
 import { compareVersions } from "../core/semver.ts";
 import { modType } from "../core/manifest.ts";
 import { keyConfigured } from "../core/trust.ts";
@@ -464,6 +464,42 @@ function localControls(id: string, c: ReturnType<typeof copiesOf>): string {
   return `${pick}${folder}<a href="#" data-act="remove-local" data-id="${h(id)}">Remove local copy</a>`;
 }
 
+// Resource packs (SPEC 7.5): the ones that are on, top = highest priority (it
+// wins when two packs replace the same file), then the ones that are off.
+function packsSection(p: Profile, newest: Map<string, Available>): string {
+  const packs = [...newest.values()].filter((a) => modType(a.manifest) === "pack");
+  if (!packs.length) return "";
+  const onIds = (p.packs ?? []).filter((id) => newest.has(id));
+  const off = packs.filter((a) => !onIds.includes(a.id)).sort((a, b) => a.manifest.name.localeCompare(b.manifest.name));
+  const row = (a: Available, i: number) => {
+    const on = i >= 0;
+    const local = copiesOf(a.id, p).usesLocal;
+    return `
+      <li class="mod">
+        <button class="switch" role="switch" aria-checked="${on}" aria-label="${h(a.manifest.name)}"
+          title="${on ? "Turn this pack off" : "Turn this pack on (it goes to the top)"}" data-act="toggle-pack" data-id="${h(a.id)}"></button>
+        <div class="body">
+          <h3>${h(a.manifest.name)}<span class="ver">${h(a.version)}</span></h3>
+          ${a.manifest.description ? `<p class="desc">${h(a.manifest.description)}</p>` : ""}
+          ${local ? `<div class="tags"><span class="tag bad" title="You added this yourself. Nobody has reviewed it.">${LOCAL_BADGE}</span></div>` : ""}
+          ${local ? `<div class="meta">${localControls(a.id, copiesOf(a.id, p))}</div>` : ""}
+        </div>
+        ${
+          on
+            ? `<div class="order">
+                <button class="btn" data-act="pack-up" data-id="${h(a.id)}" ${i === 0 ? "disabled" : ""} aria-label="Higher priority" title="Higher priority">&#9650;</button>
+                <button class="btn" data-act="pack-down" data-id="${h(a.id)}" ${i === onIds.length - 1 ? "disabled" : ""} aria-label="Lower priority" title="Lower priority">&#9660;</button>
+              </div>`
+            : ""
+        }
+      </li>`;
+  };
+  return `
+    <h2 class="packs-head">Resource packs</h2>
+    <p class="muted small">Pictures, sounds and fonts. When two packs change the same file, the higher one wins.</p>
+    <ul class="mods packs">${onIds.map((id, i) => row(newest.get(id)!, i)).join("")}${off.map((a) => row(a, -1)).join("")}</ul>`;
+}
+
 function modsPage(): string {
   const p = active();
   const newest = newestPerId();
@@ -556,6 +592,7 @@ function modsPage(): string {
     </div>
     ${problems}
     ${rows ? `<ul class="mods">${rows}</ul>` : `<p class="empty muted">No mods yet. Press Refresh.</p>`}
+    ${packsSection(p, newest)}
     ${S.indexError ? `<p class="footnote muted small">${h(S.indexError)}</p>` : ""}`;
 }
 
@@ -800,6 +837,15 @@ async function act(el: HTMLElement) {
       setStatus("Removed the local copy.");
       break;
     }
+    case "toggle-pack":
+      togglePack(p, el.dataset.id!);
+      await saveProfiles();
+      break;
+    case "pack-up":
+    case "pack-down":
+      movePack(p, el.dataset.id!, a === "pack-up" ? -1 : 1);
+      await saveProfiles();
+      break;
     case "close-notice":
       S.notices.splice(Number(el.dataset.i), 1);
       break;

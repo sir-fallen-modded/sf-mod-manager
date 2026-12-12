@@ -218,3 +218,32 @@ describe("last launch report lines (SPEC 9.6)", () => {
     expect(reportLines(null)).toEqual([]);
   });
 });
+
+describe("resource packs in a profile (SPEC 7.5)", () => {
+  it("switching on puts a pack on top; up/down reorder; the launch order follows", async () => {
+    const { togglePack, movePack } = await import("../src/core/profiles.ts");
+    const p = newProfile("p");
+    togglePack(p, "a");
+    togglePack(p, "b");
+    expect(p.packs).toEqual(["b", "a"]);
+    movePack(p, "a", -1);
+    expect(p.packs).toEqual(["a", "b"]);
+    movePack(p, "a", -1); // already on top
+    expect(p.packs).toEqual(["a", "b"]);
+    movePack(p, "a", 1);
+    expect(p.packs).toEqual(["b", "a"]);
+    expect(togglePack(p, "b")).toBe(false);
+    expect(p.packs).toEqual(["a"]);
+  });
+});
+
+describe("share codes carry packs", () => {
+  it("round-trips the pack list in order", async () => {
+    const { shareCode, parseShareCode } = await import("../src/core/profiles.ts");
+    const p = newProfile("Red");
+    p.mods.tas = { enabled: true };
+    p.packs = ["crimson_knight", "red_springs"];
+    const back = parseShareCode(shareCode(p, { tas: "1.0.0" }));
+    expect(typeof back !== "string" && back.packs).toEqual(["crimson_knight", "red_springs"]);
+  });
+});

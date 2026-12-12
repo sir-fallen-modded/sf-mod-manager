@@ -206,3 +206,25 @@ describe("Manager", () => {
     expect(await m.learnedAutoloads("1")).toEqual([{ name: "NewThing", path: "res://singletons/new.gd" }]);
   });
 });
+
+describe("Manager: packs in the launch file (SPEC 7.5, 9.5)", () => {
+  it("puts packs after the code mods, highest priority first, with their type and source", async () => {
+    const h = world();
+    const pk = (id: string) =>
+      makeZip({ [`sfmods/${id}/manifest.json`]: JSON.stringify(man(id, "1.0.0", { manifest: 2, type: "pack", sf_api: 1, description: "Red.", authors: ["me"] })), [`sfpacks/${id}/assets/knight.png`]: "PNG" });
+    h.put("C:\\dl\\p1.zip", pk("p_one"));
+    h.put("C:\\dl\\p2.zip", pk("p_two"));
+    const m = new Manager(h, "BOOT", CORE_ZIP);
+    for (const z of ["p1", "p2"]) expect(typeof (await m.importLocalZip(`C:\\dl\\${z}.zip`))).toBe("object");
+    const r = await m.play({ name: "P", mods: {}, configs: {}, packs: ["p_two", "p_one"] }, null);
+    if ("errors" in r) throw new Error(r.errors.join());
+    const launch = JSON.parse(h.text(`${HOME}\\runtime\\25522898\\sf_launch.json`));
+    expect(launch.mods.map((x: { id: string; type: string; source: string }) => [x.id, x.type, x.source])).toEqual([
+      ["core", "code", "builtin"],
+      ["p_two", "pack", "local"],
+      ["p_one", "pack", "local"],
+    ]);
+    // packs never get autoloads in override.cfg
+    expect(h.text(`${HOME}\\runtime\\25522898\\override.cfg`)).not.toContain("p_one");
+  });
+});
