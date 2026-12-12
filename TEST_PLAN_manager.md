@@ -89,6 +89,15 @@ For a mod list, run the local server from `sf-level-server` on port 8790
    packs in the shown order, `"type": "pack"`. UNTESTED
 4. In the game, the higher pack wins a file both replace (needs area E's
    loader part, SPEC 7.7). UNTESTED (needs the game)
+5. (Wave 3b) After that launch, close the game and open Settings >
+   Troubleshooting > **Last launch**. Under **Resource packs** each pack shows
+   "N files applied, M skipped". Click a pack: every file is listed. Skipped
+   files say why in plain words (a misspelled file, e.g. `Knight.png` for
+   `knight.png`, says the game has no file there; the lower pack's copy of a
+   shared file says a higher pack replaces it). Pack warnings (wrong picture
+   size) show in amber under the packs. A dev pack folder with a `Thumbs.db` or
+   `desktop.ini` in it still launches. UNTESTED (needs the game). The merged
+   plan is in `sf-sdk/TEST_PLAN.md`; add this step there in the next merge.
 
 ## 7. Launch file v2 (SPEC 9.5)
 

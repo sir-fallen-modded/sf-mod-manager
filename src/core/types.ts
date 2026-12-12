@@ -147,7 +147,17 @@ export interface BootReport {
   claims?: Record<string, string[]>;
   reserved_actions?: Record<string, string[]>;
   ignored_flags?: Record<string, string[]>;
-  packs?: { ok?: boolean; error?: string; applied?: { path: string; pack: string }[]; skipped?: { path: string; pack: string; why: string }[]; warnings?: string[] };
+  packs?: {
+    ok?: boolean;
+    error?: string;
+    applied?: { path: string; pack: string }[];
+    skipped?: { path: string; pack: string; why: string }[];
+    warnings?: string[];
+    /** Applied files the game had loaded before packs ran; changed in place (SPEC_NOTES [E] 7.3). */
+    in_place?: { path: string; pack: string }[];
+    /** The node-swap fallback was on (SF_PACK_NODE_SWAP=1). */
+    node_swap?: boolean;
+  };
   registrations?: Record<string, string[]>;
   warnings?: string[];
 }

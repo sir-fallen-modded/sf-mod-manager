@@ -122,6 +122,36 @@ h.put(
     ],
   }),
 );
+// A last launch with two resource packs, for Settings > Last launch.
+const RUNTIME = `${HOME}\\runtime\\25522898`;
+h.put(`${HOME}\\last_launch.json`, JSON.stringify({ runtime: RUNTIME, game_build: "25522898", planned_autoloads: [] }));
+h.put(
+  `${RUNTIME}\\sf_report.json`,
+  JSON.stringify({
+    format: 2,
+    mods: [
+      { id: "core", version: "1.0.0" },
+      { id: "red_knight", version: "1.0.0", type: "pack" },
+      { id: "retro_sounds", version: "1.0.0", type: "pack" },
+    ],
+    packs: {
+      ok: true,
+      error: "",
+      applied: [
+        { path: "res://assets/art/player/knight.png", pack: "red_knight" },
+        { path: "res://assets/fonts/Outfit-Bold.ttf", pack: "red_knight" },
+        { path: "res://assets/audio/sfx/jump.ogg", pack: "retro_sounds" },
+      ],
+      skipped: [
+        { path: "res://assets/art/player/Knight_run.png", pack: "red_knight", why: "not a game file" },
+        { path: "res://assets/art/player/knight.png", pack: "retro_sounds", why: "a higher pack replaces it" },
+      ],
+      in_place: [{ path: "res://assets/fonts/Outfit-Bold.ttf", pack: "red_knight" }],
+      warnings: ["red_knight: assets/art/player/knight.png is 32x32; the game's is 16x16."],
+      node_swap: false,
+    },
+  }),
+);
 
 const core = { core: ">=1.0.0" };
 const sample: [ModManifest, string][] = [

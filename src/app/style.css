@@ -624,3 +624,32 @@ dialog .actions {
   padding: 2px 10px;
   font-size: 11px;
 }
+
+/* Last launch: what the loader did with each resource pack's files. */
+.pack-report {
+  margin-top: 14px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.pack-report h3 {
+  font: inherit;
+  font-size: 15px;
+  color: var(--text);
+}
+.pack-report details {
+  margin-top: 6px;
+}
+.pack-report summary {
+  cursor: pointer;
+}
+.pack-report details p {
+  margin-top: 4px;
+  padding-left: 14px;
+  overflow-wrap: anywhere;
+}
+.pack-report p.warn {
+  color: var(--amber);
+}
+.section .actions + h2 {
+  margin-top: 20px;
+}

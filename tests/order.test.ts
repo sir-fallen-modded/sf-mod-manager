@@ -213,9 +213,53 @@ describe("last launch report lines (SPEC 9.6)", () => {
       packs: { warnings: ["knight.png is 32x32, the game's is 16x16"] },
       ignored_flags: { tas: ["tas_keys"] },
     });
-    expect(lines.map((l) => l.severity)).toEqual(["error", "warn", "warn", "warn", "info"]);
-    expect(lines.map((l) => l.text).join("\n")).not.toMatch(/both run/);
+    // Pack warnings are shown with the packs (packResults), not here.
+    expect(lines.map((l) => l.severity)).toEqual(["error", "warn", "warn", "info"]);
+    expect(lines.map((l) => l.text).join("\n")).not.toMatch(/both run|knight\.png/);
     expect(reportLines(null)).toEqual([]);
+  });
+  it("per pack: files applied, skipped with a plain reason, and warnings, highest priority first", async () => {
+    const { packResults } = await import("../src/core/report.ts");
+    const r = packResults({
+      mods: [
+        { id: "core", version: "1.0.0" },
+        { id: "blue", version: "1.0.0", type: "pack" },
+        { id: "red", version: "1.0.0", type: "pack" },
+        { id: "empty", version: "1.0.0", type: "pack" },
+      ],
+      packs: {
+        ok: true,
+        applied: [
+          { path: "res://assets/knight.png", pack: "blue" },
+          { path: "res://assets/fonts/Outfit-Bold.ttf", pack: "red" },
+          { path: "res://assets/sfx/jump.ogg", pack: "red" },
+        ],
+        skipped: [
+          { path: "res://assets/knight.png", pack: "red", why: "a higher pack replaces it" },
+          { path: "res://assets/Knight2.png", pack: "red", why: "not a game file" },
+          { path: "res://assets/bg.png", pack: "red", why: "not a picture Godot can read (PNG, JPG or WebP)" },
+        ],
+        in_place: [{ path: "res://assets/fonts/Outfit-Bold.ttf", pack: "red" }],
+        warnings: ["blue: knight.png is 32x32, the game's is 16x16"],
+      },
+    })!;
+    expect(r.packs.map((p) => p.pack)).toEqual(["blue", "red", "empty"]);
+    expect(r.packs.map((p) => p.summary)).toEqual(["1 file applied", "2 files applied, 3 skipped", "no files applied"]);
+    const red = r.packs[1];
+    expect(red.applied).toEqual(["assets/fonts/Outfit-Bold.ttf", "assets/sfx/jump.ogg"]);
+    expect(red.inPlace).toEqual(["assets/fonts/Outfit-Bold.ttf"]);
+    expect(red.skipped.map((s) => s.path)).toEqual(["assets/knight.png", "assets/Knight2.png", "assets/bg.png"]);
+    expect(red.skipped[0].why).toMatch(/higher in your list/);
+    expect(red.skipped[1].why).toMatch(/^The game has no file at this path.*capitals/);
+    expect(red.skipped[2].why).toBe("Not a picture Godot can read (PNG, JPG or WebP)");
+    expect(r.warnings).toEqual(["blue: knight.png is 32x32, the game's is 16x16"]);
+    expect(r.nodeSwap).toBe(false);
+  });
+  it("no packs section without packs", async () => {
+    const { packResults } = await import("../src/core/report.ts");
+    expect(packResults(null)).toBeNull();
+    expect(packResults({ mods: [{ id: "core", version: "1.0.0" }] })).toBeNull();
+    expect(packResults({ mods: [{ id: "core", version: "1.0.0" }], packs: { applied: [], skipped: [], warnings: [] } })).toBeNull();
   });
 });
 

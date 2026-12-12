@@ -17,7 +17,7 @@ import { compareVersions } from "../core/semver.ts";
 import { modType } from "../core/manifest.ts";
 import { keyConfigured } from "../core/trust.ts";
 import { findingsFor, type OverlapReport } from "../core/overlap.ts";
-import { reportLines, type ReportLine } from "../core/report.ts";
+import { packResults, reportLines, type PacksReport, type ReportLine } from "../core/report.ts";
 import type { Available, ModIndex, Profile } from "../core/types.ts";
 
 // `npm run dev` opened in a plain browser (no Tauri): sample data, so the window
@@ -60,6 +60,7 @@ const S = {
   busy: false,
   lastRuntime: "", // the runtime folder of the last Launch (Settings: Open runtime folder)
   lastReport: [] as ReportLine[], // what the loader said about the last launch (Settings)
+  lastPacks: null as PacksReport | null, // what the loader did with each resource pack (Settings)
   localPaths: {} as Record<string, string>, // dev folders by mod id (Mods page)
   notices: [] as string[], // withdrawn mods, retired ones (red, until closed)
   managerUpdate: null as null | {
@@ -229,6 +230,7 @@ async function learnFromLastRun() {
   const r = await mgr.lastReport();
   S.lastRuntime = r.runtime;
   S.lastReport = reportLines(r.report);
+  S.lastPacks = packResults(r.report);
   if (r.report && r.buildId) await mgr.learnFromReport(r.buildId, r.report, r.planned);
 }
 
@@ -651,11 +653,33 @@ function settingsPage(): string {
         <button class="btn" data-act="open-logs">Open game logs</button>
       </div>
       ${
-        S.lastReport.length
-          ? `<h2>Last launch</h2><div class="problems">${S.lastReport.map((l) => `<p class="${l.severity === "error" ? "bad" : ""}">${h(l.text)}</p>`).join("")}</div>`
+        S.lastReport.length || S.lastPacks
+          ? `<h2>Last launch</h2>${
+              S.lastReport.length
+                ? `<div class="problems">${S.lastReport.map((l) => `<p class="${l.severity === "error" ? "bad" : ""}">${h(l.text)}</p>`).join("")}</div>`
+                : ""
+            }${lastPacksHtml()}`
           : ""
       }
     </section>`;
+}
+
+// Last launch: each resource pack's files, applied or skipped and why (SPEC 7.3).
+function lastPacksHtml(): string {
+  const r = S.lastPacks;
+  if (!r) return "";
+  const packs = r.packs
+    .map((p) => {
+      const skipped = p.skipped.map((s) => `<p class="warn">Skipped ${h(s.path)}: ${h(s.why)}</p>`).join("");
+      const applied = p.applied
+        .map((a) => `<p>Applied ${h(a)}${p.inPlace.includes(a) ? " (the game had loaded it already; changed in place)" : ""}</p>`)
+        .join("");
+      return `<details class="pack-files"${p.skipped.length ? " open" : ""}><summary><strong>${h(p.pack)}</strong>: ${h(p.summary)}</summary>${skipped}${applied}</details>`;
+    })
+    .join("");
+  const warnings = r.warnings.map((w) => `<p class="warn">${h(w)}</p>`).join("");
+  const swap = r.nodeSwap ? `<p>The node swap fallback was on (SF_PACK_NODE_SWAP=1).</p>` : "";
+  return `<div class="pack-report"><h3>Resource packs</h3><p class="muted">Highest priority first. Click a pack to see its files.</p>${packs}${warnings}${swap}</div>`;
 }
 
 // --- actions ----------------------------------------------------------------
