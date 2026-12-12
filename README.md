@@ -59,8 +59,9 @@ Core is never in the Pi's mod list and can't be added from a file; `release.ps1`
 
 The edition's folder in `%LOCALAPPDATA%` (`SirFallenModsNext` / `SirFallenMods`):
 - `settings.json`, `profiles.json`;
-- `mods\<id>\<version>.zip`, plus `local.json` for zips added from file;
-- `index_cache.json`;
+- `mods\<id>\<version>.zip`, plus `local.json` for mods you added (zips and mod folders);
+- `dev\<id>.zip`: a mod folder, zipped again on every Launch;
+- `index_cache.json` (the signed list), `index_seq.json` (the newest `seq` accepted), `notices_seen.json`;
 - `runtime\<steam build>\`: the exe copy, `override.cfg`, `sf_launch.json`,
   `sf_report.json`;
 - `save_backups\<time>\`;
@@ -68,8 +69,8 @@ The edition's folder in `%LOCALAPPDATA%` (`SirFallenModsNext` / `SirFallenMods`)
 
 ## The Pi
 
-The manager uses the level editor's server and game key, built in
-(`src/core/server.ts`; the same values as `le_online.gd`). Nobody types an
+The manager uses the edition's server and game key, built in
+(`src/core/edition.ts`; live: the same values as `le_online.gd`; next: `http://127.0.0.1:8790`, no key). Nobody types an
 address. To test against another server, put `"serverUrl"` (and `"gameKey"`) in
 `%LOCALAPPDATA%\SirFallenMods\settings.json` by hand; manager updates always come
 from the built-in Pi.
