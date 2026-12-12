@@ -2,6 +2,7 @@
 // pack/) is zipped again on every Play, in the layout `sfmod build` uses
 // (SPEC 1.6), so the loader always gets a zip.
 //
+// OS junk files (Thumbs.db, desktop.ini, .DS_Store) are left out.
 // Read through Host; symlinks/junctions, files over 100 MB, more than 20,000
 // files and totals over 500 MB are refused.
 
@@ -9,10 +10,22 @@ import { join, type Host } from "./host.ts";
 import { writeZip } from "./zipwrite.ts";
 import { MAX_ENTRIES, MAX_FILE, MAX_TOTAL } from "./zipcheck.ts";
 
-/** Skipped like `sfmod build` does: names starting with "." (except .godot/imported/) and *.uid. */
+/** Files Windows and macOS drop into folders by themselves. `sfmod pack` leaves them out
+ *  too (sf-sdk/tools/sfpack.py JUNK); the loader would refuse a pack that has one. */
+export const OS_JUNK = ["thumbs.db", "desktop.ini", ".ds_store"];
+
+/** True for an OS junk file name (any capitals), e.g. "Thumbs.db". */
+export function isOsJunk(name: string): boolean {
+  return OS_JUNK.includes(name.toLowerCase());
+}
+
+/** Skipped like `sfmod build` / `sfmod pack` do: names starting with "." (except .godot/imported/),
+ *  *.uid, and OS junk files (Thumbs.db, desktop.ini, .DS_Store) in any folder. */
 export function skipDevFile(rel: string): boolean {
+  const parts = rel.split("/");
+  if (isOsJunk(parts[parts.length - 1])) return true;
   if (rel.startsWith(".godot/imported/")) return rel.slice(".godot/imported/".length).split("/").some((p) => p.startsWith("."));
-  return rel.split("/").some((p) => p.startsWith(".")) || rel.toLowerCase().endsWith(".uid");
+  return parts.some((p) => p.startsWith(".")) || rel.toLowerCase().endsWith(".uid");
 }
 
 interface Found {

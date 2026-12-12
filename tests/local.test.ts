@@ -7,7 +7,7 @@ import { Manager } from "../src/core/manager.ts";
 import { checkModZip, badEntryName } from "../src/core/zipcheck.ts";
 import { writeZip, crc32 } from "../src/core/zipwrite.ts";
 import { listZip, readZipEntry, zipManifest } from "../src/core/zipread.ts";
-import { skipDevFile, zipDevFolder } from "../src/core/devzip.ts";
+import { isOsJunk, skipDevFile, zipDevFolder } from "../src/core/devzip.ts";
 
 const HOME = "C:\\Users\\t\\AppData\\Local\\SirFallenModsNext";
 const DL = "C:\\Users\\t\\Downloads";
@@ -107,6 +107,40 @@ describe("dev folders (SPEC 8.1)", () => {
     if (typeof z === "string") throw new Error(z);
     expect(listZip(z).map((e) => e.name)).toEqual(["sfmods/red/manifest.json", "sfmods/red/preview.png", "sfpacks/red/assets/knight.png"]);
     expect((await checkModZip(z, { local: true })).problems).toEqual([]);
+  });
+  it("skips OS junk files (Thumbs.db, desktop.ini, .DS_Store) in any folder, any capitals, like sfmod pack", () => {
+    for (const n of ["Thumbs.db", "thumbs.db", "THUMBS.DB", "desktop.ini", "Desktop.ini", ".DS_Store", ".ds_store"]) {
+      expect(isOsJunk(n)).toBe(true);
+      expect(skipDevFile(n)).toBe(true);
+      expect(skipDevFile(`assets/art/${n}`)).toBe(true);
+      expect(skipDevFile(`.godot/imported/${n}`)).toBe(true);
+    }
+    expect(isOsJunk("thumbs.png")).toBe(false);
+    expect(skipDevFile("assets/thumbs.db.png")).toBe(false);
+    expect(skipDevFile("assets/my_desktop.ini.ogg")).toBe(false);
+  });
+  it("leaves OS junk out of a Windows-made pack folder, so the loader's checks pass", async () => {
+    const h = new FakeHost();
+    const P = "C:\\m\\red";
+    h.put(`${P}\\manifest.json`, v2("red", { type: "pack", requires: {} }));
+    h.put(`${P}\\pack\\assets\\knight.png`, "PNG");
+    h.put(`${P}\\pack\\assets\\Thumbs.db`, "junk");
+    h.put(`${P}\\pack\\Desktop.ini`, "junk");
+    h.put(`${P}\\pack\\assets\\sfx\\.DS_Store`, "junk");
+    h.put(`${P}\\pack\\assets\\sfx\\jump.ogg`, "OGG");
+    const z = await zipDevFolder(h, P, "red", "pack");
+    if (typeof z === "string") throw new Error(z);
+    expect(listZip(z).map((e) => e.name)).toEqual(["sfmods/red/manifest.json", "sfpacks/red/assets/knight.png", "sfpacks/red/assets/sfx/jump.ogg"]);
+    expect((await checkModZip(z, { local: true })).problems).toEqual([]);
+  });
+  it("leaves OS junk out of a code mod folder too", async () => {
+    const h = new FakeHost();
+    folder(h);
+    h.put(`${MOD}\\res\\sfmods\\my_mod\\Thumbs.db`, "junk");
+    h.put(`${MOD}\\res\\desktop.ini`, "junk");
+    const z = await zipDevFolder(h, MOD, "my_mod", "code");
+    if (typeof z === "string") throw new Error(z);
+    expect(listZip(z).map((e) => e.name)).toEqual([".godot/imported/icon.ctex", "sfmods/my_mod/main.gd", "sfmods/my_mod/manifest.json"]);
   });
   it("refuses links/junctions and too-big files", async () => {
     const h = new FakeHost();
