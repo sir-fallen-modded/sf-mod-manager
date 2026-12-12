@@ -1,3 +1,5 @@
+> **Merged into [sf-sdk/TEST_PLAN.md](../sf-sdk/TEST_PLAN.md) (Wave 3, 2026-12-12). Follow that one; this file is kept for reference.**
+
 # Test plan: manager (area C, Wave 1)
 
 Everything here is **UNTESTED** in the real app with the game. Agents only ran
