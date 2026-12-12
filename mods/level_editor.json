@@ -34,7 +34,6 @@
         "conflicts": [],
         "load_after": [],
         "load_before": [],
-        "order": 3,
         "autoloads": [
           {
             "name": "SFLevelEditorBoards",
@@ -49,10 +48,116 @@
         ],
         "claims": [],
         "reserved_actions": [],
+        "flags": {},
         "help": {
           "about": [
             "Build your own levels, play them and share them online.",
             "Pick Level Editor in the pause menu. That opens the level select screen, where you can start a new level, edit one of yours, or browse and play levels other players have shared. Shared levels have likes, comments and their own leaderboards."
+          ],
+          "keys": [
+            {
+              "title": "Editing",
+              "rows": [
+                [
+                  "Left click",
+                  "Select, paint or place"
+                ],
+                [
+                  "Right click",
+                  "Erase"
+                ],
+                [
+                  "1 to 5",
+                  "Select, Terrain, Objects, Presets, Art"
+                ],
+                [
+                  "Middle drag, WASD",
+                  "Move the view"
+                ],
+                [
+                  "Mouse wheel",
+                  "Zoom"
+                ],
+                [
+                  "R / Q and E",
+                  "Turn a quarter / turn smoothly"
+                ],
+                [
+                  "F / V",
+                  "Mirror / flip upside down"
+                ],
+                [
+                  "B",
+                  "Swap a block and its background"
+                ],
+                [
+                  "X",
+                  "Blocks and slopes of the same style"
+                ],
+                [
+                  "N / Shift + N",
+                  "Hidden wall on or off / show or hide hidden walls"
+                ],
+                [
+                  "G",
+                  "Next grid snap size"
+                ],
+                [
+                  "H",
+                  "Show or hide hitboxes"
+                ],
+                [
+                  "Ctrl + C / V / X / D",
+                  "Copy / paste / cut / duplicate"
+                ],
+                [
+                  "Del",
+                  "Delete the selection"
+                ],
+                [
+                  "Ctrl + Z / Ctrl + Y",
+                  "Undo / redo"
+                ],
+                [
+                  "Ctrl + S",
+                  "Save"
+                ],
+                [
+                  "Esc",
+                  "Back to Select, clear the selection"
+                ]
+              ]
+            },
+            {
+              "title": "Playing your level",
+              "rows": [
+                [
+                  "` or F5",
+                  "Play from here (` or Esc to stop)"
+                ],
+                [
+                  "F6",
+                  "Play and save"
+                ],
+                [
+                  "C",
+                  "Clear the trail"
+                ],
+                [
+                  "Right click",
+                  "The game's own camera view on or off"
+                ]
+              ]
+            },
+            {
+              "title": "More",
+              "rows": [
+                [
+                  "Controls button",
+                  "The full list, inside the editor"
+                ]
+              ]
+            }
           ]
         },
         "config": {
@@ -63,11 +168,22 @@
           }
         }
       },
-      "changelog": "- Runs as a mod in the Steam copy of Sir Fallen (through the Sir Fallen Mod Manager) instead of a separate copy of the game.\n- Updates come from the mod manager; the built-in updater is off.\n- Leaderboards of your own levels are kept on this PC; shared levels' boards stay on the level server. A run with the TAS, practice or teleport mode on at any point is never sent.",
-      "scan_allow": [],
+      "changelog": "- Runs as a mod in the Steam copy of Sir Fallen (through the Sir Fallen Mod Manager) instead of a separate copy of the game.\n- Updates come from the mod manager; the built-in updater is off.\n- Leaderboards of your own levels are kept on this PC; shared levels' boards stay on the level server. A run with the TAS, practice or teleport mode on at any point is never sent.\n- Public version (still 1.0.0): manifest 2, on the SF API.\n  - Adds its own \"Level Editor\" pause button (`SFCore.add_pause_button`).\n  - While the editor is open it is an exclusive screen\n    (`SFCore.begin_exclusive`): Practice and the TAS stand down their keys.\n    It no longer switches Practice off itself.\n  - Talks to the manager's level server (`SFCore.server_url()`) instead of a\n    built-in address, so the test edition uses a local server.\n  - No code made at run time: the hidden-wall view scripts are real files\n    (`le_hide_map.gd`, `le_hide_layer.gd`); a saved level or preset is read\n    back with `ResourceLoader` (cache replace) instead of `take_over_path`;\n    art data in level files is read as JSON instead of `str_to_var`.\n  - The download check (`scene_problem`) is the level server's stricter check,\n    plus: a resource tag after other text on a line, `script/source` anywhere,\n    and references to mods' own files (`res://sfmods/`) are refused.\n  - The old game updater (`le_update.gd`, its Update button) is gone: the mod\n    manager keeps the mod up to date.\n  - `items/le_ball_top.gd` (the jumpable cannonball's top) moved to Core, whose\n    cannonball code loads it.\n  - The main editor keys are on the mod's Mods page.\n  - `sync.json` (the friends-test copy rules from the level editor fork) is\n    gone: this repo is the source now. It is in the git history.\n  - `scan_allow.json` proposes the two HTTP allow entries (level server).",
+      "scan_allow": [
+        {
+          "key": "net.http:level_editor/level_select.gd:*",
+          "by": "frogorian",
+          "why": "PENDING Frogorian's sign-off (proposed in the mod's scan_allow.json, checked in Wave 3c 2026-12-12: every request goes to SFCore.server_url()). Browse tab: lists, downloads, uploads, likes, comments and times, only to the mod manager's level server (SFCore.server_url(), le_online.gd)."
+        },
+        {
+          "key": "net.http:sfmods/level_editor/le_boards.gd:*",
+          "by": "frogorian",
+          "why": "PENDING Frogorian's sign-off (proposed in the mod's scan_allow.json, checked in Wave 3c 2026-12-12: every request goes to SFCore.server_url()). Leaderboards of shared levels, on the same level server (SFCore.server_url())."
+        }
+      ],
       "reviewed_by": [],
       "reviewed_at": "",
-      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit and the built zip's manifest (Wave 2 converts this mod to manifest v2), then remove this field."
+      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit, repo/source (real org) and the built zip's manifest (sfmod build adds built, depth and vanilla_methods), then remove this field. The scan_allow entries are pending Frogorian's sign-off: he confirms them (and changes nothing else) or removes them."
     }
   ]
 }

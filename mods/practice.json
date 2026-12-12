@@ -34,7 +34,6 @@
         "conflicts": [],
         "load_after": [],
         "load_before": [],
-        "order": 2,
         "autoloads": [
           {
             "name": "PracticeMode",
@@ -122,11 +121,11 @@
           ]
         }
       },
-      "changelog": "- Practice mode, dev mode and the speed readouts from the level editor build, as their own mod.\n- The FPS counter moved to the Uncapped FPS mod (Settings > Display > Show FPS).",
+      "changelog": "- Practice mode, dev mode and the speed readouts from the level editor build, as their own mod.\n- The FPS counter moved to the Uncapped FPS mod (Settings > Display > Show FPS).\n- Public version (still 1.0.0): manifest 2. Practice tells Core what it does\n  through the SF API: a mode (runs are assisted, it owns the keyboard) and the\n  respawn handler for the practice checkpoint. It claims the ` key\n  (`dev_console_key`) and reserves the `countdown` keys (C) itself, instead of\n  the old `practice_keys` / `tas_keys` flags. It spots the TAS through the SF\n  API instead of naming its autoload, and stands down while the level editor\n  is open (it used to be switched off by the level editor).\n- `sync.json` (the friends-test copy rules from the level editor fork) is gone:\n  this repo is the source now. It is in the git history.",
       "scan_allow": [],
       "reviewed_by": [],
       "reviewed_at": "",
-      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit and the built zip's manifest (Wave 2 converts this mod to manifest v2), then remove this field."
+      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit, repo/source (real org) and the built zip's manifest (sfmod build adds built, depth and vanilla_methods), then remove this field."
     }
   ]
 }

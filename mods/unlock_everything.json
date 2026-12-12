@@ -34,7 +34,6 @@
         "conflicts": [],
         "load_after": [],
         "load_before": [],
-        "order": 1,
         "autoloads": [
           {
             "name": "SFUnlockEverything",
@@ -60,10 +59,11 @@
           }
         ],
         "hooks": [
-          "save_ready"
+          "scene_changed"
         ],
         "claims": [],
         "reserved_actions": [],
+        "flags": {},
         "help": {
           "about": [
             "Unlocks every skin, aura, item, color and mode in your modded save. Your Steam save is not touched.",
@@ -72,11 +72,11 @@
           ]
         }
       },
-      "changelog": "- First release: the unlock list of the level editor build, without paid DLC.\n- Also unlocks the moving-platform reset key from the start.",
+      "changelog": "- First release: the unlock list of the level editor build, without paid DLC.\n- Also unlocks the moving-platform reset key from the start.\n- Public version (still 1.0.0): manifest 2. The moving-platform reset key is\n  unlocked by this mod's own links on the two platform scripts (they chain on\n  top of Core's), instead of the old `reset_unlocked` flag. Unlocks are applied\n  on Core's `scene_changed` signal; Core puts paid DLC back right after it.",
       "scan_allow": [],
       "reviewed_by": [],
       "reviewed_at": "",
-      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit and the built zip's manifest (Wave 2 converts this mod to manifest v2), then remove this field."
+      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit, repo/source (real org) and the built zip's manifest (sfmod build adds built, depth and vanilla_methods), then remove this field."
     }
   ]
 }

@@ -34,7 +34,6 @@
         "conflicts": [],
         "load_after": [],
         "load_before": [],
-        "order": 4,
         "autoloads": [
           {
             "name": "TASManager",
@@ -116,11 +115,11 @@
           ]
         }
       },
-      "changelog": "- The TAS from the level editor build, as its own mod (the speed readouts and practice mode are the Practice mod).\n- The Mods page says that with Uncapped FPS the TAS still runs at 60 FPS.",
+      "changelog": "- The TAS from the level editor build, as its own mod (the speed readouts and practice mode are the Practice mod).\n- The Mods page says that with Uncapped FPS the TAS still runs at 60 FPS.\n- Public version (still 1.0.0): manifest 2. The TAS tells Core what it does\n  through the SF API (`sfmods/tas/sf_api.gd`): it is the player's input\n  provider while on, a mode (runs are assisted, it owns the keyboard, recording\n  keeps the HUD on), and adds its own \"TAS\" pause button. It reserves the\n  `ghost_online` keys (O) itself instead of the old `tas_keys` flag. No TAS keys\n  while the level editor is open.\n- `sync.json` (the friends-test copy rules from the level editor fork) is gone:\n  this repo is the source now. It is in the git history.",
       "scan_allow": [],
       "reviewed_by": [],
       "reviewed_at": "",
-      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit and the built zip's manifest (Wave 2 converts this mod to manifest v2), then remove this field."
+      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit, repo/source (real org) and the built zip's manifest (sfmod build adds built, depth and vanilla_methods), then remove this field."
     }
   ]
 }
