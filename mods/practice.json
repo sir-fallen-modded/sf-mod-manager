@@ -1,0 +1,132 @@
+{
+  "id": "practice",
+  "type": "code",
+  "repo": "https://github.com/TODO-sir-fallen-mods/practice",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 0,
+      "urls": [
+        "https://github.com/TODO-sir-fallen-mods/practice/releases/download/v1.0.0/practice-1.0.0.zip"
+      ],
+      "commit": "0000000000000000000000000000000000000000",
+      "tag": "v1.0.0",
+      "manifest": {
+        "manifest": 2,
+        "id": "practice",
+        "name": "Practice",
+        "version": "1.0.0",
+        "type": "code",
+        "description": "Adds practice tools: practice mode (` key: place checkpoints anywhere, scroll wheel to change max speed) and teleport mode (Alt key: use the arrow keys to teleport to checkpoints).",
+        "authors": [
+          "Frogorian"
+        ],
+        "licence": "MIT",
+        "source": "https://github.com/TODO-sir-fallen-mods/practice",
+        "sf_api": 2,
+        "game_builds": [
+          "25522898"
+        ],
+        "requires": {
+          "core": ">=1.0.0"
+        },
+        "conflicts": [],
+        "load_after": [],
+        "load_before": [],
+        "order": 2,
+        "autoloads": [
+          {
+            "name": "PracticeMode",
+            "path": "res://singletons/practice_mode.gd"
+          },
+          {
+            "name": "SFSpeedHud",
+            "path": "res://sfmods/practice/speed_hud.gd"
+          }
+        ],
+        "extensions": [],
+        "hooks": [
+          "mode",
+          "respawn_handler"
+        ],
+        "claims": [
+          "dev_console_key"
+        ],
+        "reserved_actions": [
+          "countdown",
+          "controller_countdown"
+        ],
+        "flags": {
+          "hud_toggle": true
+        },
+        "marks_runs_assisted": true,
+        "help": {
+          "about": [
+            "Practice mode lets you place a checkpoint anywhere and respawn at it with the max horizontal speed and max fall speed you had. Teleport mode moves you between the level's own checkpoints.",
+            "Two readouts at the top right show your max horizontal speed (blue) and max fall speed (orange).",
+            "Neither mode works while the TAS is on or in a public level. A run with either one on is left off level leaderboards."
+          ],
+          "keys": [
+            {
+              "title": "Practice mode",
+              "rows": [
+                [
+                  "` (backtick)",
+                  "Turn practice mode on or off"
+                ],
+                [
+                  "C",
+                  "Place a checkpoint where you are"
+                ],
+                [
+                  "M",
+                  "Remove the checkpoint"
+                ],
+                [
+                  "Ctrl",
+                  "Respawn at the checkpoint straight away"
+                ],
+                [
+                  "Scroll wheel",
+                  "Raise or lower the max horizontal speed or max fall speed by 0.5"
+                ],
+                [
+                  "V",
+                  "Switch the scroll wheel between max horizontal speed and max fall speed"
+                ]
+              ]
+            },
+            {
+              "title": "Teleport mode",
+              "rows": [
+                [
+                  "Alt",
+                  "Turn teleport mode on or off"
+                ],
+                [
+                  "Left and Right",
+                  "Go to the previous or next checkpoint"
+                ]
+              ]
+            },
+            {
+              "title": "HUD",
+              "rows": [
+                [
+                  "H",
+                  "Toggles the modded HUD"
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "changelog": "- Practice mode, dev mode and the speed readouts from the level editor build, as their own mod.\n- The FPS counter moved to the Uncapped FPS mod (Settings > Display > Show FPS).",
+      "scan_allow": [],
+      "reviewed_by": [],
+      "reviewed_at": "",
+      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit and the built zip's manifest (Wave 2 converts this mod to manifest v2), then remove this field."
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "id": "unlock_everything",
+  "type": "code",
+  "repo": "https://github.com/TODO-sir-fallen-mods/unlock_everything",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 0,
+      "urls": [
+        "https://github.com/TODO-sir-fallen-mods/unlock_everything/releases/download/v1.0.0/unlock_everything-1.0.0.zip"
+      ],
+      "commit": "0000000000000000000000000000000000000000",
+      "tag": "v1.0.0",
+      "manifest": {
+        "manifest": 2,
+        "id": "unlock_everything",
+        "name": "Unlock Everything",
+        "version": "1.0.0",
+        "type": "code",
+        "description": "Unlocks every skin, aura, item, color and mode in your MODDED save, and the moving-platform reset key from the start.",
+        "authors": [
+          "Frogorian"
+        ],
+        "licence": "MIT",
+        "source": "https://github.com/TODO-sir-fallen-mods/unlock_everything",
+        "sf_api": 2,
+        "game_builds": [
+          "25522898"
+        ],
+        "requires": {
+          "core": ">=1.0.0"
+        },
+        "conflicts": [],
+        "load_after": [],
+        "load_before": [],
+        "order": 1,
+        "autoloads": [
+          {
+            "name": "SFUnlockEverything",
+            "path": "res://sfmods/unlock_everything/unlock.gd"
+          }
+        ],
+        "extensions": [
+          {
+            "target": "res://items/moving_platform.gd",
+            "script": "res://sfmods/unlock_everything/ext/items/moving_platform.gd",
+            "overrides": [
+              "_ready"
+            ],
+            "replaces": []
+          },
+          {
+            "target": "res://items/moving_slope_platform.gd",
+            "script": "res://sfmods/unlock_everything/ext/items/moving_slope_platform.gd",
+            "overrides": [
+              "_ready"
+            ],
+            "replaces": []
+          }
+        ],
+        "hooks": [
+          "save_ready"
+        ],
+        "claims": [],
+        "reserved_actions": [],
+        "help": {
+          "about": [
+            "Unlocks every skin, aura, item, color and mode in your modded save. Your Steam save is not touched.",
+            "The moving-platform reset key also works from the start, without having to earn it.",
+            "Turning the mod off later does not lock anything again."
+          ]
+        }
+      },
+      "changelog": "- First release: the unlock list of the level editor build, without paid DLC.\n- Also unlocks the moving-platform reset key from the start.",
+      "scan_allow": [],
+      "reviewed_by": [],
+      "reviewed_at": "",
+      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit and the built zip's manifest (Wave 2 converts this mod to manifest v2), then remove this field."
+    }
+  ]
+}

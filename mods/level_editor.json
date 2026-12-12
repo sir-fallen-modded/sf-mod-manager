@@ -1,0 +1,73 @@
+{
+  "id": "level_editor",
+  "type": "code",
+  "repo": "https://github.com/TODO-sir-fallen-mods/level_editor",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 0,
+      "urls": [
+        "https://github.com/TODO-sir-fallen-mods/level_editor/releases/download/v1.0.0/level_editor-1.0.0.zip"
+      ],
+      "commit": "0000000000000000000000000000000000000000",
+      "tag": "v1.0.0",
+      "manifest": {
+        "manifest": 2,
+        "id": "level_editor",
+        "name": "Level Editor",
+        "version": "1.0.0",
+        "type": "code",
+        "description": "Build your own levels, play them, and share them online: Browse, likes and comments, leaderboards per level. Opens from the pause menu.",
+        "authors": [
+          "Frogorian"
+        ],
+        "licence": "MIT",
+        "source": "https://github.com/TODO-sir-fallen-mods/level_editor",
+        "sf_api": 2,
+        "game_builds": [
+          "25522898"
+        ],
+        "requires": {
+          "core": ">=1.0.0"
+        },
+        "conflicts": [],
+        "load_after": [],
+        "load_before": [],
+        "order": 3,
+        "autoloads": [
+          {
+            "name": "SFLevelEditorBoards",
+            "path": "res://sfmods/level_editor/le_boards.gd"
+          }
+        ],
+        "extensions": [],
+        "hooks": [
+          "pause_button",
+          "board_provider",
+          "exclusive"
+        ],
+        "claims": [],
+        "reserved_actions": [],
+        "help": {
+          "about": [
+            "Build your own levels, play them and share them online.",
+            "Pick Level Editor in the pause menu. That opens the level select screen, where you can start a new level, edit one of yours, or browse and play levels other players have shared. Shared levels have likes, comments and their own leaderboards."
+          ]
+        },
+        "config": {
+          "_doc": "Shown by the manager as this mod's settings.",
+          "import_from_standalone": {
+            "type": "action",
+            "label": "Import levels from the standalone Level Editor"
+          }
+        }
+      },
+      "changelog": "- Runs as a mod in the Steam copy of Sir Fallen (through the Sir Fallen Mod Manager) instead of a separate copy of the game.\n- Updates come from the mod manager; the built-in updater is off.\n- Leaderboards of your own levels are kept on this PC; shared levels' boards stay on the level server. A run with the TAS, practice or teleport mode on at any point is never sent.",
+      "scan_allow": [],
+      "reviewed_by": [],
+      "reviewed_at": "",
+      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit and the built zip's manifest (Wave 2 converts this mod to manifest v2), then remove this field."
+    }
+  ]
+}

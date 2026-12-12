@@ -1,0 +1,70 @@
+{
+  "id": "uncapped_fps",
+  "type": "code",
+  "repo": "https://github.com/TODO-sir-fallen-mods/uncapped_fps",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 0,
+      "urls": [
+        "https://github.com/TODO-sir-fallen-mods/uncapped_fps/releases/download/v1.0.0/uncapped_fps-1.0.0.zip"
+      ],
+      "commit": "0000000000000000000000000000000000000000",
+      "tag": "v1.0.0",
+      "manifest": {
+        "manifest": 2,
+        "id": "uncapped_fps",
+        "name": "Uncapped FPS",
+        "version": "1.0.0",
+        "type": "code",
+        "description": "Play at up to 480 FPS with the same physics. Settings > Display > Frame Rate.",
+        "authors": [
+          "Frogorian"
+        ],
+        "licence": "MIT",
+        "source": "https://github.com/TODO-sir-fallen-mods/uncapped_fps",
+        "sf_api": 2,
+        "game_builds": [
+          "25522898"
+        ],
+        "requires": {
+          "core": ">=1.0.0"
+        },
+        "conflicts": [],
+        "load_after": [],
+        "load_before": [],
+        "order": 1.5,
+        "autoloads": [
+          {
+            "name": "SFUncappedFps",
+            "path": "res://sfmods/uncapped_fps/uncapped_fps.gd"
+          }
+        ],
+        "extensions": [],
+        "hooks": [
+          "player_tick",
+          "settings_rows"
+        ],
+        "claims": [
+          "player_tick"
+        ],
+        "reserved_actions": [],
+        "flags": {
+          "hud_toggle": true
+        },
+        "help": {
+          "about": [
+            "Play at up to 480 FPS. The physics stays the same, and jumps start the moment you press.",
+            "Settings > Display: Frame Rate (60 is the normal game) and Show FPS (H hides it)."
+          ]
+        }
+      },
+      "changelog": "- First release: Frame Rate (60 to 480, or Monitor) and Show FPS in Settings > Display.\n- Above 60, sub-tick: the game's 60 Hz rules, drawn at your frame rate, with jumps starting when you press.",
+      "scan_allow": [],
+      "reviewed_by": [],
+      "reviewed_at": "",
+      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit and the built zip's manifest (Wave 2 converts this mod to manifest v2), then remove this field."
+    }
+  ]
+}
