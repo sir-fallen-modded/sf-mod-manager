@@ -71,7 +71,7 @@ def collect(root):
             ver = v.get("version")
             label = "%s %s (%s)" % (mid, ver, (v.get("sha256") or "?")[:12])
             if v.get("todo"):
-                notes.append("%s: placeholder, left out (%s)" % (label, v["todo"]))
+                notes.append("%s: placeholder (todo), left out" % label)
                 continue
             if not is_reviewed(v, reviewers):
                 notes.append("%s: not reviewed yet, left out" % label)
