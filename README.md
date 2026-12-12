@@ -11,6 +11,10 @@ shows as "Local – not reviewed".
 
 - The rules every listed mod follows: [MOD_RULES.md](MOD_RULES.md)
 - Add or update a mod: [SUBMITTING.md](SUBMITTING.md)
+- Artists: make a resource pack (new pictures, sounds, fonts; no code):
+  [MAKING_A_PACK.md](../sf-sdk/docs/MAKING_A_PACK.md). TODO: this is a link
+  inside the workspace; make it the sf-sdk repo's absolute URL once it is on
+  GitHub.
 - Review a mod: [REVIEWING.md](REVIEWING.md)
 - Change the index itself (tools, scanner, schemas): [CONTRIBUTING.md](CONTRIBUTING.md)
 - Report a malicious mod or a security problem: [SECURITY.md](SECURITY.md)
@@ -62,10 +66,13 @@ wsl.exe -e python3 tools/build_index.py --key <private key>
 wsl.exe -e python3 scanner/sfscan.py <zip or mod folder>
 ```
 
-## Status (2026-12-11)
+## Status (2026-12-12)
 
-- The five entries in `mods/` are placeholders (`"todo"`): the mod repos and
-  releases don't exist on GitHub yet. They are never put in the signed list.
+- The six entries in `mods/` (Frogorian's five mods and Example Pack) are
+  placeholders (`"todo"`): the mod repos and releases don't exist on GitHub
+  yet. They are never put in the signed list. Their manifests match the
+  converted v2 manifests in `public/mods/<id>/`. Level Editor's two
+  `net.http` allow entries are pending Frogorian's sign-off (see REVIEWING.md).
 - `keys/index_public.pem` is a copy of the **test** key
   `sf-sdk/keys/mods_public.pem` (made by `sfmod keygen`). At launch it becomes
   Frogorian's real public key, in a commit of his own.

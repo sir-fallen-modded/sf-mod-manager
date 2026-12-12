@@ -4,6 +4,9 @@ The index is fully curated. A mod is listed only when you merge its pull
 request. The merge is your sign-off. CI and the scanner help, but **you
 reading the code is the real check**. A clean scan doesn't mean a mod is safe.
 
+What a mod may and may not do is in [MOD_RULES.md](MOD_RULES.md). Refuse a
+mod that breaks them, and point the author at the rule.
+
 ## 1. Before you read
 
 - CI must be green, except "not reviewed yet" (you fix that last).
@@ -123,22 +126,21 @@ delete a mod's file or a version from `mods/`: revoke it instead.
 
 ## Proposed allow entries for Frogorian's mods
 
-From scanning `public/mods/*` on 2026-12-11. Add them when you review the
-real 1.0.0 zips. Only `level_editor` needs any.
+From scanning `public/mods/*` again on 2026-12-12. Only `level_editor`
+needs any. Both are already in `mods/level_editor.json` (`scan_allow`),
+marked **pending your sign-off**: when you review the real 1.0.0 zip, keep
+them (drop the "PENDING" words) or remove them.
 
 | Key | Why |
 |---|---|
 | `net.http:level_editor/level_select.gd:*` | Browse, upload, likes, comments, times: the level server |
 | `net.http:sfmods/level_editor/le_boards.gd:*` | Per-level leaderboards on the level server |
-| `net.http:level_editor/le_update.gd:*` | Only if the updater stays (see below) |
 
-Must change before Level Editor can be listed (never-allowed findings):
+Checked 2026-12-12: every request in those two files goes to
+`LeOnline.base_url(cfg["server"])`, and `cfg["server"]` is always
+`SFCore.server_url()` (`le_online.gd` `load_cfg`). The `:*` covers any line
+in that one file, so read new HTTP lines in those files on every update.
 
-- `level_editor.gd` `_hid_script`: `GDScript.new()` + `source_code`. Ship the
-  two small scripts as files and `preload` them.
-- `level_editor.gd` (two places): `take_over_path` on a loaded scene. Load
-  with `CACHE_MODE_REPLACE` / `CACHE_MODE_IGNORE` instead.
-- `le_art.gd`, `le_thumbs.gd`: `str_to_var` (can make objects). Use JSON.
-- `le_update.gd`: a game updater that downloads files and copies them into
-  the game folder (`copy_absolute`). Inside a mod this is the manager's job.
-  Suggest removing it.
+The 2026-12-11 blockers are gone: the hidden-wall scripts are files,
+`take_over_path` and `str_to_var` are gone, and `le_update.gd` is removed.
+The scanner finds no never-allowed findings in `level_editor` now.

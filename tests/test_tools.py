@@ -127,13 +127,34 @@ class Schemas(unittest.TestCase):
     def test_seed_entries_valid(self):
         s = indexlib.Schema("mod-file.schema.json")
         files = sorted(os.listdir(os.path.join(ROOT, "mods")))
-        self.assertEqual(files, ["level_editor.json", "practice.json", "tas.json", "uncapped_fps.json",
-                                 "unlock_everything.json"])
+        self.assertEqual(files, ["example_pack.json", "level_editor.json", "practice.json", "tas.json",
+                                 "uncapped_fps.json", "unlock_everything.json"])
         for name in files:
             mf = indexlib.load_json(os.path.join(ROOT, "mods", name))
             self.assertEqual(s.errors(mf), [], name)
             self.assertTrue(all(v.get("todo") for v in mf["versions"]), name)
             self.assertIn("TODO", mf["repo"])
+            for v in mf["versions"]:
+                # allow entries in a placeholder wait for Frogorian's sign-off
+                for a in v["scan_allow"]:
+                    self.assertIn("PENDING Frogorian's sign-off", a["why"], name)
+
+    def test_seed_manifests_match_the_mod_repos(self):
+        """The placeholders copy public/mods/<id>/manifest.json (only source
+        differs: it stays on the TODO repo URL until the org exists)."""
+        mods = os.path.join(ROOT, "..", "mods")
+        if not os.path.isdir(mods):
+            self.skipTest("no workspace mods folder next to the index")
+        for name in sorted(os.listdir(os.path.join(ROOT, "mods"))):
+            mid = name[:-5]
+            path = os.path.join(mods, mid, "manifest.json")
+            if not os.path.exists(path):
+                continue
+            mf = indexlib.load_json(os.path.join(ROOT, "mods", name))
+            want = indexlib.load_json(path)
+            want["source"] = mf["repo"]
+            self.assertEqual(mf["versions"][-1]["manifest"], want, mid)
+            self.assertEqual(mf["type"], want.get("type", "code"), mid)
 
     def test_revoked_schema(self):
         s = indexlib.Schema("revoked.schema.json")

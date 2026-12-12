@@ -7,6 +7,8 @@ that adds one small file.
 You can always use a mod without listing it: the manager can add a zip or a
 mod folder ("Local – not reviewed").
 
+Read the [mod rules](MOD_RULES.md) first. Every listed mod follows them.
+
 ## 1. Make your mod repo
 
 - One public git repo per mod, named after the mod's id (e.g. `my_mod`).
@@ -77,6 +79,8 @@ Frogorian reads what changed between your last listed commit and the new one, so
 small, clear commits get reviewed faster.
 
 ## What gets a mod refused
+
+The full list is in [MOD_RULES.md](MOD_RULES.md). The short version:
 
 - Unlocking paid DLC, in any way.
 - Running programs, native code (`.dll`, `.so`, GDExtension), or making code
