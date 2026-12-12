@@ -1,8 +1,9 @@
 extends RefCounted
 ## Sir Fallen mod loader -- resource packs (SPEC 7.3). Area E.
 ##
-## boot.gd calls this once, after the extensions are chained and before the
-## game's first scene loads:
+## boot.gd calls this once, after the Steam gate and BEFORE the extensions are
+## chained (so it must never name a game autoload or class: that would compile
+## a game script too early), and before the game's first scene loads:
 ##     load("res://sfboot/packs.gd").new().apply(packs, self)
 ##
 ## A pack has no code. Its zip is already mounted, so its files sit at
@@ -15,7 +16,7 @@ extends RefCounted
 ##      (Resource.take_over_path), so every later load(), scene ext_resource and
 ##      tileset gets it instead of the game's imported file.
 ## A game file that something had ALREADY loaded before this ran (a preload in
-## an autoload, or in a script Core's chains compiled) is also changed in place,
+## a game autoload Godot compiled before SFBoot, e.g. utils.gd's font) is also changed in place,
 ## so the places holding the old copy show the new one too (see _in_place).
 ##
 ## FALLBACK (SPEC 7.3, off unless switched on): if Frogorian's test shows scenes
