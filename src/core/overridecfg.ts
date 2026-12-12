@@ -79,7 +79,7 @@ export function autoloadPlan(input: OverrideInput): { name: string; path: string
   for (const m of input.mods) {
     for (const e of m.extensions) if (e.autoload) top.set(e.autoload, e.script);
     for (const a of m.autoloads) {
-      if (vanillaNames.has(a.name) || a.name === "SFBoot" || (a.name === "SFCore" && m.id !== "core")) {
+      if (vanillaNames.has(a.name) || a.name === "SFBoot" || (a.name === "SFCore" && !(m.id === "core" && a.early))) {
         throw new Error(`${label(m)} adds an autoload called ${a.name}, which is the game's or the loader's.`);
       }
       const entry = { name: a.name, path: a.path, source: m.id };
@@ -93,6 +93,10 @@ export function autoloadPlan(input: OverrideInput): { name: string; path: string
       if (!prev) late.set(a.name, { ...entry, stub });
       else if (prev.stub && !stub) {
         // a real one replaces the stub, and goes at the end
+        late.delete(a.name);
+        late.set(a.name, { ...entry, stub });
+      } else if (!prev.stub && !stub && prev.source === m.id) {
+        // the same mod twice: the later entry wins, at the end (as sfmodlib.autoload_plan)
         late.delete(a.name);
         late.set(a.name, { ...entry, stub });
       } else if (!prev.stub && !stub) {

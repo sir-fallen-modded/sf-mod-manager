@@ -15,7 +15,15 @@ import type { ModIndex } from "./types.ts";
 // (public/sf-sdk/keys, area A's `sfmod keygen`) didn't exist yet; once it
 // does, run `npm run set-keys`. Until then the next edition shows "no mod-index key".
 export const NEXT_MODS_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
-REPLACE_WITH_THE_TEST_KEY (npm run set-keys)
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAraDc494ld4oy3JvopkaU
+0ZPGPga31GqrrMQEdohdNfgRujkkBiFRNEv/Ayn37cQrDVk/LXQQrUTqMuW5+D1K
+nFAWqCtMWrhJNrw7cHCHwJIASfoCE9nK02n0LG2QPTJH+On8pVneJ2ze1DKCVWZb
+Ye0AaRNgSG8MWZQczZZZEONf3bmRgnWl6iN86L5uT54zrHGTSYoLuO3FqCFYx8Ip
+dDwUXRSUKfm5qk3SufB6t7aTJvlcGFTWnETNLKnEWy0t9Vj53jNHrNSmJKLqdYsO
+ug8baZ9FV+ZJZ6kHnO+WlRXw34pAjPsmFn5+69Ufavpy6pgb4yDBcq3S07r5lyg5
+0LKgj1PpLiqpNGxqjLIKHk4fgAYRaZytBM12+ZMdM7cs1aMfMAT7wtBAkitKPal1
+eUt9FrymTN7K6MpazY599gQP7q/atMHBVfLBVHlJPMLKFPrYjynVyJ5lKjzcS+Sv
+NhomXdJKdmkzTFV72z8a3sX8O3PWBBGdIa/8TK5E0Al7AgMBAAE=
 -----END PUBLIC KEY-----`;
 
 // Frogorian's real mod-index key (the friends-test build's). Never changed by set-keys.
