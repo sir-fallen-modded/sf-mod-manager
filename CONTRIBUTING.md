@@ -1,0 +1,30 @@
+# Contributing to the manager
+
+The main guide is [sf-sdk/CONTRIBUTING.md](../sf-sdk/CONTRIBUTING.md): how to
+propose a change, review, commit style, and how to test in the game safely.
+[Code of conduct](../sf-sdk/CODE_OF_CONDUCT.md). Security problems:
+[SECURITY.md](SECURITY.md), not a public issue.
+
+What's special here:
+
+- **Build the `next` edition** (the default). It has its own folders
+  (`SirFallenModsNext`, `SirFallenModdedNext`), a local server and no updater,
+  so it can't touch a released manager. Never build the live edition unless
+  you are making a release.
+- **Logic goes in `src/core`**, with unit tests in `tests/` (they use the fake
+  host in `tests/fakehost.ts`). The Rust side stays plain I/O.
+- **Keep the write guard** (`check_write` in `src-tauri/src/lib.rs`).
+- **Names come from `src/core/edition.ts`.** Don't write data folder names
+  anywhere else; a test checks this.
+- **Some logic exists twice.** The load order (`src/core/resolve.ts`) and the
+  override.cfg plan (`src/core/overridecfg.ts`) must match `sf-sdk`'s
+  `tools/sfmodlib.py`. Change both, and keep SPEC 6.2's test vectors passing.
+- **Never run downloaded content in the window.** Mod text (names,
+  descriptions, help, changelogs) always goes through the escape helper
+  (`h()` in `src/app/main.ts`), never in as raw HTML.
+- Before a pull request: `npm test`, `npm run typecheck`, and
+  `cargo test` in `src-tauri` if you changed Rust.
+- Don't change version numbers (everything is `1.0.0` until the public release).
+  Add notes under `## 1.0.0` in `CHANGELOG.md`.
+
+Frogorian reviews and merges every pull request for now.
