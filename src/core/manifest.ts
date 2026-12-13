@@ -133,6 +133,7 @@ export function checkManifest(raw: unknown, opts: { local?: boolean } = {}): str
     else
       for (const a of m.autoloads as Record<string, unknown>[]) {
         if (!a || typeof a.name !== "string" || typeof a.path !== "string" || !a.path.startsWith("res://")) p.push("each autoload needs a name and a res:// path");
+        else if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(a.name)) p.push(`autoload ${JSON.stringify(a.name)}: the name must be letters, digits and _`);
         else if (a.early && !isCore) p.push(`autoload ${a.name}: early is for Sir Fallen Core only`);
         else if (a.stub) p.push(`autoload ${a.name}: stub is v1 only`);
       }

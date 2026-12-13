@@ -63,6 +63,7 @@ describe("manifest v2", () => {
     const bad = (extra: Record<string, unknown>, re: RegExp, local = false) => expect(checkManifest({ ...tasV2, ...extra }, { local }).join("\n")).toMatch(re);
     bad({ id: "Bad-Id" }, /id must/);
     bad({ id: "a" }, /id must/);
+    bad({ autoloads: [{ name: "Bad Name", path: "res://sfmods/tas/x.gd" }] }, /letters, digits and _/);
     bad({ version: "1.0" }, /MAJOR/);
     bad({ name: "x".repeat(41) }, /name/);
     bad({ description: "" }, /description/);

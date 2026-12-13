@@ -134,6 +134,15 @@ describe("overrideCfg", () => {
   it("refuses a mod that claims a game autoload name", () => {
     expect(() => autoloadPlan({ profile: "p", mods: [{ id: "bad", autoloads: [{ name: "Stats", path: "res://x.gd" }], extensions: [] }] })).toThrow();
   });
+  it("can't be given extra lines by a profile name or an autoload name", () => {
+    const evil = 'x\n[application]\nconfig/custom_user_dir_name="SirFallen"\n[autoload]\nEvil="*res://e.gd"';
+    const cfg = overrideCfg({ profile: evil, mods });
+    expect(cfg.split("\n")[0]).toContain("x [application]");
+    expect(cfg).not.toMatch(/^config\/custom_user_dir_name="SirFallen"$/m);
+    expect(cfg).not.toMatch(/^Evil=/m);
+    expect(() => autoloadPlan({ profile: "p", mods: [{ id: "bad", autoloads: [{ name: "A\n[application]\nX", path: "res://x.gd" }], extensions: [] }] })).toThrow(/valid name/);
+    expect(() => autoloadPlan({ profile: "p", mods: [{ id: "bad", autoloads: [{ name: "A=1", path: "res://x.gd" }], extensions: [] }] })).toThrow(/valid name/);
+  });
 });
 
 // --- trust ------------------------------------------------------------------
@@ -172,6 +181,8 @@ describe("profiles", () => {
     const back = parseShareCode(code);
     expect(back).toEqual({ name: "Speedrun ✨", mods: { tas_tools: { enabled: true, pin: "1.0.0" } }, configs: {} });
     expect(parseShareCode("nope")).toMatch(/isn't/);
+    const evil = parseShareCode(shareCode(newProfile("a\n[autoload]\r\nX=1"), {}));
+    expect(typeof evil !== "string" && evil.name).toBe("a [autoload]  X=1");
     expect(uniqueName("A", ["A", "A (2)"])).toBe("A (3)");
   });
 });

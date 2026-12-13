@@ -57,6 +57,14 @@ export interface OverrideInput {
   userDir?: string;
 }
 
+/** An autoload name: a GDScript identifier (SPEC 1.1; sfmodlib NAME_RE). It becomes a key in override.cfg. */
+export const AUTOLOAD_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** No line breaks or control characters (a profile name may come from a share code). */
+function oneLine(s: string): string {
+  return s.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, " ");
+}
+
 function q(s: string): string {
   return '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 }
@@ -79,6 +87,9 @@ export function autoloadPlan(input: OverrideInput): { name: string; path: string
   for (const m of input.mods) {
     for (const e of m.extensions) if (e.autoload) top.set(e.autoload, e.script);
     for (const a of m.autoloads) {
+      if (typeof a.name !== "string" || !AUTOLOAD_NAME_RE.test(a.name)) {
+        throw new Error(`${label(m)} adds an autoload called ${JSON.stringify(a.name)}, which isn't a valid name (letters, digits and _).`);
+      }
       if (vanillaNames.has(a.name) || a.name === "SFBoot" || (a.name === "SFCore" && !(m.id === "core" && a.early))) {
         throw new Error(`${label(m)} adds an autoload called ${a.name}, which is the game's or the loader's.`);
       }
@@ -118,7 +129,7 @@ export function overrideCfg(input: OverrideInput): string {
   const vanilla = input.vanilla ?? VANILLA_AUTOLOADS;
   const plan = autoloadPlan(input);
   const lines = [
-    `; Written by the Sir Fallen Mod Manager for profile ${q(input.profile).slice(1, -1)}.`,
+    `; Written by the Sir Fallen Mod Manager for profile ${q(oneLine(input.profile)).slice(1, -1)}.`,
     "; Rewritten on every Launch; edits here are lost.",
     "",
     "[application]",

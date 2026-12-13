@@ -74,7 +74,8 @@ export function parseShareCode(code: string): Profile | string {
   }
   const d = data as { n?: unknown; m?: unknown; p?: unknown };
   if (typeof d.n !== "string" || !Array.isArray(d.m)) return "That profile code is damaged.";
-  const p = newProfile(d.n.slice(0, 60) || "Shared profile");
+  // no line breaks or control characters: the name goes into override.cfg's header comment
+  const p = newProfile(d.n.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, " ").trim().slice(0, 60) || "Shared profile");
   for (const row of d.m) {
     if (!Array.isArray(row) || typeof row[0] !== "string" || !/^[a-z][a-z0-9_]{1,40}$/.test(row[0])) continue;
     const ver = typeof row[1] === "string" && /^\d+\.\d+\.\d+$/.test(row[1]) ? row[1] : undefined;
