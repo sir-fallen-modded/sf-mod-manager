@@ -48,6 +48,11 @@ describe("index v2: opening (SPEC 9.1, 9.2)", () => {
     expect(await bad({ manifest: man("tas", "1.0.0") })).toMatch(/bad entry/); // not a v2 manifest
     expect(await bad({ type: "pack" })).toMatch(/bad entry/);
     expect(await bad({ sha256: "nope" })).toMatch(/bad entry/);
+    expect(await bad({ id: "..\\x", manifest: v2man("..\\x") })).toMatch(/bad entry/); // becomes a path
+    expect(await bad({ version: "1.0.0\\..\\..", manifest: v2man("tas", { version: "1.0.0\\..\\.." }) })).toMatch(/bad entry/);
+    const revs = await openIndex(JSON.parse(signed(v2index(1, { revoked: [{ sha256: 5, reason: "x" }, { id: "tas", versions: "*", reason: "y" }] as never }))), PEM);
+    if (typeof revs === "string") throw new Error(revs);
+    expect(revs.revoked).toEqual([{ id: "tas", versions: "*", reason: "y" }]); // a non-text sha256 would crash revokes()
     expect(await openIndex(JSON.parse(signed({ ...v2index(1), seq: "x" })), PEM)).toMatch(/seq/);
   });
 });

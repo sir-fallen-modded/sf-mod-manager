@@ -9,6 +9,7 @@
 
 import { EDITION, type Edition } from "./edition.ts";
 import { allowedUrl } from "./server.ts";
+import { ID_RE, VERSION_RE } from "./manifest.ts";
 import type { ModIndex } from "./types.ts";
 
 // The TEST key. TODO while it says REPLACE_WITH: the test key pair
@@ -105,13 +106,19 @@ export async function openIndex(payload: unknown, pem = MODS_PUBLIC_KEY_PEM, ed:
   if (typeof idx.seq !== "number" || !Number.isInteger(idx.seq) || idx.seq < 0) return "The mod list has no valid seq number.";
   for (const m of idx.mods) {
     const type = m.type ?? "code";
+    // id and version become a path (mods\<id>\<version>.zip)
+    if (!ID_RE.test(m.id) || typeof m.version !== "string" || !VERSION_RE.test(m.version)) return `The mod list has a bad entry (${m.id} ${m.version}).`;
     if (m.manifest.version !== m.version || m.manifest.manifest !== 2 || (m.manifest.type ?? "code") !== type || (type !== "code" && type !== "pack")) {
       return `The mod list has a bad entry (${m.id} ${m.version}).`;
     }
     if (typeof m.size !== "number" || m.size < 0) return `The mod list has a bad entry (${m.id} ${m.version}: size).`;
     m.urls = (Array.isArray(m.urls) ? m.urls : []).filter((u) => typeof u === "string" && allowedUrl(u, ed));
   }
-  idx.revoked = (Array.isArray(idx.revoked) ? idx.revoked : []).filter((r) => r && typeof r === "object" && typeof r.reason === "string");
+  // every field a revocation has must be text (revoke.ts compares them as text)
+  const textOrNone = (v: unknown) => v === undefined || typeof v === "string";
+  idx.revoked = (Array.isArray(idx.revoked) ? idx.revoked : []).filter(
+    (r) => r && typeof r === "object" && typeof r.reason === "string" && textOrNone(r.sha256) && textOrNone(r.id) && textOrNone(r.version) && textOrNone(r.versions),
+  );
   idx.retired = (Array.isArray(idx.retired) ? idx.retired : []).filter((r) => r && typeof r.id === "string");
   return idx;
 }
