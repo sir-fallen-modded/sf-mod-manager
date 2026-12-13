@@ -301,20 +301,78 @@ fn client() -> Res<reqwest::Client> {
     reqwest::Client::builder()
         .user_agent("SirFallenModManager/0.1")
         .timeout(std::time::Duration::from_secs(120))
+        // Redirects are followed by hand (get_following): reqwest would send
+        // the game key on to whatever host a redirect names.
+        .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(err)
 }
 
+/// The friends' Pi. The next edition never talks to it, whatever a mod list,
+/// a redirect or settings.json names (SPEC 12, AGENT_RULES).
+const LIVE_HOSTS: [&str; 4] = ["computa.taildbdf60.ts.net", "computa", "100.106.153.107", "10.0.0.17"];
+
+fn check_url(u: &reqwest::Url) -> Res<()> {
+    if u.scheme() != "http" && u.scheme() != "https" {
+        return Err(format!("refusing a {} address: {}", u.scheme(), u));
+    }
+    if !edition::is_live() {
+        let host = u.host_str().unwrap_or("").trim_end_matches('.').to_ascii_lowercase();
+        if LIVE_HOSTS.contains(&host.as_str()) {
+            return Err(format!("the next edition never contacts the friends' server ({})", host));
+        }
+    }
+    Ok(())
+}
+
+fn same_origin(a: &reqwest::Url, b: &reqwest::Url) -> bool {
+    a.scheme() == b.scheme()
+        && a.host_str().map(|h| h.to_ascii_lowercase()) == b.host_str().map(|h| h.to_ascii_lowercase())
+        && a.port_or_known_default() == b.port_or_known_default()
+}
+
+/// GET, following up to 10 redirects. The headers (the game key) go only to
+/// the first URL's own origin (scheme, host, port), never to a host a redirect
+/// points at (SPEC 9.2: the server may redirect blobs to a static host).
+async fn get_following(url: &str, headers: &HashMap<String, String>) -> Res<reqwest::Response> {
+    let c = client()?;
+    let first = reqwest::Url::parse(url).map_err(err)?;
+    let mut cur = first.clone();
+    for _ in 0..=10 {
+        check_url(&cur)?;
+        let mut req = c.get(cur.clone());
+        if same_origin(&first, &cur) {
+            for (k, v) in headers {
+                req = req.header(k.as_str(), v.as_str());
+            }
+        }
+        let r = req.send().await.map_err(err)?;
+        if r.status().is_redirection() {
+            if let Some(loc) = r.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()) {
+                cur = cur.join(loc).map_err(err)?;
+                continue;
+            }
+        }
+        return Ok(r);
+    }
+    Err(format!("too many redirects from {}", url))
+}
+
+/// The most http_get_text reads (the mod list is far smaller).
+const MAX_TEXT: usize = 64 << 20;
+
 #[tauri::command]
 async fn http_get_text(url: String, headers: HashMap<String, String>) -> Res<HttpResult> {
-    let mut req = client()?.get(&url);
-    for (k, v) in headers {
-        req = req.header(k, v);
-    }
-    let r = req.send().await.map_err(err)?;
+    let mut r = get_following(&url, &headers).await?;
     let status = r.status().as_u16();
-    let text = r.text().await.map_err(err)?;
-    Ok(HttpResult { status, text })
+    let mut body: Vec<u8> = Vec::new();
+    while let Some(chunk) = r.chunk().await.map_err(err)? {
+        if body.len() + chunk.len() > MAX_TEXT {
+            return Err(format!("the answer from {} is over {} MB", url, MAX_TEXT >> 20));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(HttpResult { status, text: String::from_utf8_lossy(&body).into_owned() })
 }
 
 /// Streams the body to a temp file next to dest while hashing it, then renames
@@ -323,11 +381,7 @@ async fn http_get_text(url: String, headers: HashMap<String, String>) -> Res<Htt
 #[tauri::command]
 async fn download(url: String, dest: String, headers: HashMap<String, String>, max_bytes: Option<u64>) -> Res<DownloadResult> {
     check_write(&dest)?;
-    let mut req = client()?.get(&url);
-    for (k, v) in headers {
-        req = req.header(k, v);
-    }
-    let mut r = req.send().await.map_err(err)?;
+    let mut r = get_following(&url, &headers).await?;
     let status = r.status().as_u16();
     if status != 200 {
         return Ok(DownloadResult { status, sha256: String::new(), size: 0 });
@@ -518,6 +572,37 @@ mod tests {
         );
         assert_eq!(percent_decode("plain").unwrap(), "plain");
         assert!(percent_decode("%zz").is_err());
+    }
+
+    /// Redirects: the game key stays on the first URL's own origin.
+    #[test]
+    fn redirect_origin() {
+        let u = |s: &str| reqwest::Url::parse(s).unwrap();
+        assert!(same_origin(&u("https://pi.example:8443/api/mods/blob/x"), &u("https://PI.example:8443/other")));
+        assert!(same_origin(&u("https://pi.example/a"), &u("https://pi.example:443/b")));
+        assert!(!same_origin(&u("https://pi.example:8443/a"), &u("https://pi.example/a")));
+        assert!(!same_origin(&u("https://pi.example:8443/a"), &u("http://pi.example:8443/a")));
+        assert!(!same_origin(&u("https://pi.example:8443/a"), &u("https://static.example/a")));
+        assert!(check_url(&u("file:///C:/Windows/win.ini")).is_err());
+        assert!(check_url(&u("http://127.0.0.1:8790/api/mods/index-v2")).is_ok());
+        assert!(check_url(&u("https://github.com/x/y/releases/download/v1/y.zip")).is_ok());
+    }
+
+    /// The next edition never contacts the friends' Pi, whatever names it.
+    #[test]
+    fn next_edition_keeps_off_the_pi() {
+        if edition::is_live() {
+            return;
+        }
+        for s in [
+            "https://computa.taildbdf60.ts.net:8443/api/mods/index-v2",
+            "https://COMPUTA.taildbdf60.ts.net./api/mods/blob/x",
+            "http://100.106.153.107:8443/",
+            "http://10.0.0.17/",
+            "http://computa:8443/",
+        ] {
+            assert!(check_url(&reqwest::Url::parse(s).unwrap()).is_err(), "{}", s);
+        }
     }
 
     /// The next edition (the default) must never write where the live manager

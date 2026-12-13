@@ -202,6 +202,8 @@ describe("server", () => {
     expect(allowedUrl("http://example.com/a.zip")).toBe(false);
     expect(allowedUrl("file:///C:/a.zip")).toBe(false);
     expect(allowedUrl("http://127.0.0.1:8790/x", editionFor("live"))).toBe(false);
+    expect(allowedUrl("https://computa.taildbdf60.ts.net:8443/api/mods/blob/x")).toBe(false); // next edition: never the Pi
+    expect(allowedUrl("https://computa.taildbdf60.ts.net:8443/api/mods/blob/x", editionFor("live"))).toBe(true);
     expect(httpProblem(429)).toMatch(/busy/);
     expect(httpProblem(503)).toMatch(/busy/);
     expect(httpProblem(500)).toMatch(/500/);

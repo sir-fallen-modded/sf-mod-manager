@@ -5,7 +5,7 @@
 // and manager updates safe is the signatures (trust.ts, and the updater's
 // pubkey in src-tauri/tauri.live.conf.json), not this key.
 
-import { EDITION, type Edition } from "./edition.ts";
+import { EDITION, editionFor, type Edition } from "./edition.ts";
 
 /** settings.json may name another server (for testing), with its own key. Empty means the edition's. */
 export interface ServerSettings {
@@ -45,6 +45,8 @@ export function allowedUrl(url: string, ed: Edition = EDITION): boolean {
   } catch {
     return false;
   }
+  // The next edition never contacts the friends' server (SPEC 12); Rust refuses it too.
+  if (ed.name === "next" && u.host.toLowerCase() === new URL(editionFor("live").server).host.toLowerCase()) return false;
   if (u.protocol === "https:") return true;
   return ed.name === "next" && u.protocol === "http:" && (u.hostname === "127.0.0.1" || u.hostname === "localhost");
 }
