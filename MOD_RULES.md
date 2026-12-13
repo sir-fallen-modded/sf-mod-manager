@@ -47,6 +47,10 @@ already there.
 - Keep your files under `res://sfmods/<id>/`. Never ship a file the game already
   has, or one another mod ships.
 - Names you add to game scripts start with `<your mod id>_`.
+- Inside a link, use plain names only for the game's members and your own.
+  Something another mod (or Core) adds to the same game script: `get("name")`,
+  `call("name")`, or the SF API. (Godot checks a link against the game's
+  script, not the links under it; see sf-sdk/DESIGN.md "What a link can see".)
 - Files: only your own `user://` files. Never write `res://`. Leave the game's
   save alone unless that is the mod's whole point and its page says so.
 - Network: only if the mod needs it, to a server named in the README. Nothing
