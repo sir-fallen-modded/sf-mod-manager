@@ -15,20 +15,23 @@ extends Node
 ##      it and reads its manifest (v1 manifests are read the v2 way);
 ##   3. checks the mods together: the SF API level Core provides, claims, replaced
 ##      functions (two mods can't replace one; nobody replaces what Core protects);
-##   4. puts the Steam gate in front of GlobalSteam (singletons/steam.gd): every
-##      method that writes to Steam (achievements, stats, leaderboard and ghost
-##      uploads, lobbies) is replaced by one that only logs the call. The gate is
-##      generated from the live script's own method list, so it fits whatever
-##      steam.gd the Steam build ships (its pack is encrypted; we can't read it);
-##   5. applies resource packs (sfboot/packs.gd). Before the chains: packs carry
+##   4. applies resource packs (sfboot/packs.gd). Before any chain: packs carry
 ##      no code and packs.gd names no game script, so nothing in it depends on
 ##      the chains, and game scripts the chains compile then preload the packs'
 ##      pictures and sounds instead of the game's;
-##   6. chains the mods' extensions of each game script in load order, Core's at
-##      the bottom, parents before children: each link compiles against the one
-##      under it, then takes over the script's path (SPEC.md section 2), and
-##      reports drift and how the mods overlap;
-##   7. writes sf_report.json for the manager.
+##   5. installs the LOWER links of every autoload chain (e.g. Core's Stats
+##      link under a mod's), because the next step names autoloads;
+##   6. puts the Steam gate in front of GlobalSteam (singletons/steam.gd): every
+##      method that writes to Steam (achievements, stats, leaderboard and ghost
+##      uploads, lobbies) is replaced by one that only logs the call. The gate is
+##      generated from the live script's own method list, so it fits whatever
+##      steam.gd the Steam build ships (its pack is encrypted; we can't read it).
+##      Loading steam.gd compiles the top links of the autoloads it names
+##      (Stats, SaveAndLoad, MPManager, RaceManager), on top of step 5's links;
+##   7. chains the rest in load order, Core's at the bottom, parents before
+##      children: each link compiles against the one under it, then takes over
+##      the script's path (SPEC.md section 2), and reports drift and overlaps;
+##   8. writes sf_report.json for the manager.
 ##
 ## It never writes a save. Anything unsafe stops the game with a message box.
 
@@ -145,17 +148,24 @@ func _init() -> void:
 		return
 	if not _check_mods():
 		return
-	# 3. The gate goes in before any mod's extension of steam.gd, so it sits
-	#    directly above the game's code and every mod's code sits above it.
-	if not _install_gate():
-		return
-	# 4. Resource packs (sfboot/packs.gd). Packs carry no code, and packs.gd
+	# 3. Resource packs (sfboot/packs.gd). Packs carry no code, and packs.gd
 	#    names no game autoload or class, so loading it compiles no game script
-	#    (that would break the chains below). Done before the chains so game
+	#    (that would break the chains below). Done before any chain so game
 	#    scripts they compile preload the packs' files (SPEC_NOTES [3a] 7.4).
 	if not _apply_packs():
 		return
-	# 5. Extensions, chained.
+	# 4. The lower links of every autoload chain (Core's Stats link under a
+	#    mod's). The gate loads steam.gd, which names Stats, SaveAndLoad,
+	#    MPManager and RaceManager: naming an autoload compiles its TOP link,
+	#    and that link must find every link under it in place, or it binds to
+	#    the game's script and skips Core's (agent test 1.3, 2026-12-13).
+	if not _install_autoload_bases():
+		return
+	# 5. The gate goes in before any mod's extension of steam.gd, so it sits
+	#    directly above the game's code and every mod's code sits above it.
+	if not _install_gate():
+		return
+	# 6. The rest of the extensions, chained.
 	if not _install_extensions():
 		return
 	_check_autoloads()
@@ -747,7 +757,12 @@ func _calls_super(src: String, f: String) -> bool:
 	return false
 
 
-func _install_extensions() -> bool:
+## Steps 1-4a of the chains (SPEC 2.2): collect the links, order them, and
+## install every LOWER link of every autoload chain. Runs before the gate
+## (see _init). _install_extensions() does the rest from _ext.
+var _ext := {}
+
+func _install_autoload_bases() -> bool:
 	var installed := []
 	var failed := []
 	var drift := {}
@@ -839,13 +854,47 @@ func _install_extensions() -> bool:
 		else:
 			other_groups.append(target)
 	al_groups.sort()
-	var steps := []      # [target, from link, to link (exclusive)]
+	# 4a. Every lower link of every autoload chain (now, before the gate).
+	#    Naming an autoload anywhere (Core's Stats link names Stats, SFCore and
+	#    RaceManager, and those name Stats again) makes Godot compile the
+	#    script ProjectSettings has for it, i.e. the chain's TOP link, which
+	#    would then bind to the game's script before the links under it are in
+	#    (agent test 1.3, 2026-12-13). So while the lower links go in, each
+	#    stacked autoload points at a link that is already right: its bottom
+	#    link at first, then the link being installed. The nodes themselves are
+	#    created from the list Godot read at start, so they still get the top
+	#    link; the real paths are put back right after.
+	var al_saved := {}   # "autoload/Name" -> the value override.cfg gave it
 	for target in al_groups:
-		steps.append([target, 0, (groups[target] as Array).size() - 1])
+		var links: Array = groups[target]
+		var key := "autoload/" + str(ctx["al"][target])
+		if links.size() > 1 and ProjectSettings.has_setting(key):
+			al_saved[key] = ProjectSettings.get_setting(key)
+			ProjectSettings.set_setting(key, "*" + str(links[0]["e"].get("script", "")))
 	for target in al_groups:
-		steps.append([target, (groups[target] as Array).size() - 1, (groups[target] as Array).size()])
-	for target in other_groups:
-		steps.append([target, 0, (groups[target] as Array).size()])
+		var links: Array = groups[target]
+		var key := "autoload/" + str(ctx["al"][target])
+		for i in range(0, links.size() - 1):
+			if ctx["broken"].has(target):
+				break
+			if al_saved.has(key):
+				ProjectSettings.set_setting(key, "*" + str(links[i]["e"].get("script", "")))
+			var why := _install_link(target, i, ctx)
+			if why != "":
+				var bad: Dictionary = links[i]
+				failed.append({"mod": str(bad["man"]["id"]), "script": str(bad["e"].get("script", "")), "why": why})
+				ctx["broken"][target] = true
+	for key in al_saved:
+		ProjectSettings.set_setting(key, al_saved[key])
+	_ext = {"installed": installed, "failed": failed, "drift": drift, "groups": groups,
+			"ordered": ordered, "ctx": ctx, "al_groups": al_groups, "other_groups": other_groups,
+			"replacements": replacements}
+	if not failed.is_empty():
+		return _extension_failures(installed, failed, drift, ctx["chain"])
+	return true
+
+
+func _install_steps(steps: Array, groups: Dictionary, ctx: Dictionary, failed: Array) -> void:
 	for st in steps:
 		var target: String = st[0]
 		for i in range(int(st[1]), int(st[2])):
@@ -856,6 +905,25 @@ func _install_extensions() -> bool:
 				var bad: Dictionary = (groups[target] as Array)[i]
 				failed.append({"mod": str(bad["man"]["id"]), "script": str(bad["e"].get("script", "")), "why": why})
 				ctx["broken"][target] = true
+
+
+## Steps 4b-5 of the chains, after the gate: the autoloads' top links (the gate
+## may already have compiled some of them, on top of their lower links), then
+## the other game scripts' chains, parents first, then the checks.
+func _install_extensions() -> bool:
+	var installed: Array = _ext["installed"]
+	var failed: Array = _ext["failed"]
+	var drift: Dictionary = _ext["drift"]
+	var groups: Dictionary = _ext["groups"]
+	var ordered: Array = _ext["ordered"]
+	var ctx: Dictionary = _ext["ctx"]
+	var replacements: Array = _ext["replacements"]
+	var steps := []
+	for target in _ext["al_groups"]:
+		steps.append([target, (groups[target] as Array).size() - 1, (groups[target] as Array).size()])
+	for target in _ext["other_groups"]:
+		steps.append([target, 0, (groups[target] as Array).size()])
+	_install_steps(steps, groups, ctx, failed)
 	for e in replacements:
 		var target := str(e.get("target", ""))
 		var rs := load(target) as GDScript
