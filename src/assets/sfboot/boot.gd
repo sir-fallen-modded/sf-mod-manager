@@ -243,7 +243,7 @@ func _read_launch() -> bool:
 
 
 ## Why a mod zip may not be mounted, or "" (SPEC 7.4: listed before mounting).
-func _zip_problem(zip: String, mid: String, typ: String) -> String:
+func _zip_problem(zip: String, mid: String, typ: String, is_core := false) -> String:
 	var zr := ZIPReader.new()
 	if zr.open(zip) != OK:
 		return "the game can't read it as a zip file"
@@ -260,6 +260,11 @@ func _zip_problem(zip: String, mid: String, typ: String) -> String:
 			return "it contains a native library or program (%s)" % f
 		if f.begins_with("sfboot/"):
 			return "it contains files of the mod loader itself (%s)" % f
+		# SPEC 1.6: no file the game has (e.g. singletons/steam.gd.remap would
+		# put another steam.gd under the gate's feet) and none an earlier mod
+		# (Core first) already mounted. Only Core replaces game files.
+		if not is_core and FileAccess.file_exists("res://" + f):
+			return "it has a file that the game or another mod already has (%s)" % f
 		if typ == "pack":
 			var ok := false
 			if f.begins_with(meta_dir):
@@ -331,6 +336,15 @@ func _mount_mods() -> bool:
 		var mid := str(m.get("id", ""))
 		var typ := str(m.get("type", "code"))
 		var zip := str(m.get("zip", ""))
+		# One zip per id, and only the first entry may be Core (_check_mods
+		# wants it first): a second copy would mount over the first's files.
+		for done in mounted:
+			if str(done["id"]) == mid:
+				_fail("The launch file lists %s twice. Update the mod manager." % mid)
+				return false
+		if mid == "core" and not mounted.is_empty():
+			_fail("Sir Fallen Core must come first in the launch file. Update the mod manager.")
+			return false
 		if zip.is_relative_path():
 			zip = exe_dir.path_join(zip)
 		if not FileAccess.file_exists(zip):
@@ -340,7 +354,7 @@ func _mount_mods() -> bool:
 		if sha != str(m.get("sha256", "")).to_lower():
 			_fail("A mod file does not match its checksum: %s\nThe manager will download it again." % zip)
 			return false
-		var why := _zip_problem(zip, mid, typ)
+		var why := _zip_problem(zip, mid, typ, mid == "core" and mounted.is_empty())
 		if why != "":
 			_fail("The mod file for %s was refused: %s.\n%s" % [mid, why, zip])
 			return false
@@ -526,7 +540,15 @@ func _install_gate() -> bool:
 			parent = ext
 			parent_path = str(e["script"])
 			steam_ext_script = ext
-			core_own = _own_methods(ext)
+			# Every function Core's extension defines, overrides included:
+			# read from its source. (_own_methods() leaves overrides out, since
+			# get_script_method_list() lists the base's methods too, so the
+			# uploads and find_leaderboard Core handles were gated on top of
+			# it and never reached Core: mod boards got no uploads and
+			# "custom..." boards never answered.)
+			core_own = _defined_funcs(ext.source_code)
+			if core_own.is_empty():
+				core_own = _own_methods(ext)   # no source to read: gate more, not less
 			for n in core_own:
 				if gate_re.search(n) != null and never_re.search(n) == null:
 					delegated.append(n)
