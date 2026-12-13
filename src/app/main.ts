@@ -240,6 +240,11 @@ async function learnFromLastRun() {
 // Found at start, it installs right away: the installer closes the manager,
 // updates it and opens it again. Under `tauri dev` it only shows the notice.
 // The next edition has no updater at all (SPEC 12): no plugin, no check.
+// The game key goes with the check (the Pi's /api/manager/latest) but never
+// with the installer download: that may be redirected to another host (a
+// release download), and the updater forwards headers on redirects. The Pi
+// serves /api/manager/blob/<sha> without a key; the updater's signature check
+// is what makes the installer safe.
 const UPDATE_HEADERS: Record<string, string> = EDITION.gameKey ? { "X-Game-Key": EDITION.gameKey } : {};
 
 async function checkManagerUpdate() {
@@ -272,7 +277,7 @@ async function installManagerUpdate() {
         const el = document.getElementById("update-notice");
         if (el) el.innerHTML = updateNotice();
       },
-      { headers: UPDATE_HEADERS, timeout: 300000 },
+      { timeout: 300000 },
     );
     // On Windows the installer has taken over by now and closes this window.
   } catch (e) {
