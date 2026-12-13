@@ -19,7 +19,7 @@ Read this first.
 - When it can't tell, it warns (`dyn.call`, `fs.dynamic`, `load.dynamic`).
   A warning means "a person must read this line".
 - **Human review is the real gate.** A mod gets into the index only when Frogorian
-  has read its code and merged the pull request. The scanner helps him look in
+  has read its code and merged the pull request. The scanner helps the reviewer look in
   the right places. A clean scan never means "safe". See `../REVIEWING.md`.
 
 ## Run it

@@ -589,7 +589,7 @@ def validate(root, base_tree=None, zsrc=None, default_branch=False, tree=None, k
             names.setdefault(a.get("name"), mid)
 
     if base_tree is not None and base_tree.files.get("keys/index_public.pem") != tree.files.get("keys/index_public.pem"):
-        rep.err("keys/index_public.pem", "the index key changed. Only Frogorian changes it, in a commit of his own")
+        rep.err("keys/index_public.pem", "the index key changed. Only Frogorian changes it, in a commit of their own")
     check_site_index(rep, root, tree, base_tree, default_branch, key_path)
     return rep
 

@@ -183,7 +183,7 @@
       ],
       "reviewed_by": [],
       "reviewed_at": "",
-      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit, repo/source (real org) and the built zip's manifest (sfmod build adds built, depth and vanilla_methods), then remove this field. The scan_allow entries are pending Frogorian's sign-off: he confirms them (and changes nothing else) or removes them."
+      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit, repo/source (real org) and the built zip's manifest (sfmod build adds built, depth and vanilla_methods), then remove this field. The scan_allow entries are pending Frogorian's sign-off: Frogorian confirms them (and changes nothing else) or removes them."
     }
   ]
 }

@@ -4,7 +4,7 @@
     python3 tools/build_index.py --key PATH [--out site/index-v2.json]
     python3 tools/build_index.py --check
 
-Frogorian runs this on his own PC with the private key. CI never has the key: it
+Frogorian runs this on their own PC with the private key. CI never has the key: it
 only checks the signature (tools/validate.py).
 
 What goes in: every reviewed version in mods/*.json (reviewed_by names are in

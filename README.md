@@ -31,7 +31,7 @@ shows as "Local – not reviewed".
 | `schema/` | JSON Schemas: manifest v2, mod file, index v2, revoked. |
 | `scanner/` | The mod scanner, `sfscan` ([its README](scanner/README.md)). |
 | `tools/validate.py` | Every CI check. |
-| `tools/build_index.py` | Builds and signs `site/index-v2.json` (Frogorian, on his PC). |
+| `tools/build_index.py` | Builds and signs `site/index-v2.json` (Frogorian, on their own PC). |
 | `keys/index_public.pem` | The public key the signed list must verify with (test key for now). |
 | `site/index-v2.json` | The signed list. Not made yet. |
 | `tests/` | Unit tests (stdlib `unittest`). |
@@ -47,7 +47,7 @@ shows as "Local – not reviewed".
 4. A reviewer reads the mod's code, adds `scan_allow` entries for findings they
    accept, sets `reviewed_by` and `reviewed_at`, and merges. The merge is the
    sign-off.
-5. Frogorian builds and signs a new `site/index-v2.json` on his PC. The private key
+5. Frogorian builds and signs a new `site/index-v2.json` on their own PC. The private key
    never goes to GitHub.
 
 To pull a mod: add it to `revoked.json` and sign a new list. Managers turn it
@@ -75,7 +75,7 @@ wsl.exe -e python3 scanner/sfscan.py <zip or mod folder>
   `net.http` allow entries are pending Frogorian's sign-off (see REVIEWING.md).
 - `keys/index_public.pem` is a copy of the **test** key
   `sf-sdk/keys/mods_public.pem` (made by `sfmod keygen`). At launch it becomes
-  Frogorian's real public key, in a commit of his own.
+  Frogorian's real public key, in a commit of their own.
 - The CI workflow is written but has never run (no GitHub repo yet).
 - `.github/CODEOWNERS` has no owner yet. TODO: the reviewers' GitHub logins or
   team, once the org exists.
