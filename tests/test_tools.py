@@ -285,6 +285,34 @@ class Validate(unittest.TestCase):
         write_mod(self.root, "netmod", mod_file("netmod", [v]))
         self.assertTrue(has(run(self.root, zips=self.zips).errors, "not in reviewers.json"))
 
+    def test_pr_cant_change_its_own_reviewers_or_config(self):
+        # A PR that adds its own name to reviewers.json and uses it in scan_allow
+        # still fails: on a PR the base branch's reviewers.json decides.
+        files = {"sfmods/netmod/net.gd": "extends Node\nfunc _ready():\n\tvar h = HTTPRequest.new()\n"}
+        v = make_release(self.zips, "netmod", files=files,
+                         scan_allow=[{"key": "net.http:sfmods/netmod/*", "by": "stranger", "why": "trust me"}])
+        base = os.path.join(self.d, "base")
+        make_repo(base)
+        make_repo(self.root, {"netmod": mod_file("netmod", [v])}, reviewers=("frogorian", "stranger"))
+        rep = run(self.root, base=base, zips=self.zips)
+        self.assertTrue(has(rep.errors, "not in reviewers.json"), rep.text())
+        self.assertTrue(has(rep.warnings, "reviewers.json", "base branch's copy"), rep.text())
+        # Once merged (default branch), the merged reviewers.json decides.
+        v["reviewed_by"] = ["frogorian"]
+        write_mod(self.root, "netmod", mod_file("netmod", [v]))
+        rep = run(self.root, base=base, zips=self.zips, default_branch=True)
+        self.assertFalse(has(rep.errors, "not in reviewers.json"), rep.text())
+        # Same for index.config.json: a PR can't switch same-version rebuilds on.
+        a = make_release(self.zips)
+        b = make_release(self.zips, files={"sfmods/goodmod/main.gd": "extends Node\n# rebuilt\nvar x = 1\n"})
+        shutil.rmtree(base)
+        shutil.rmtree(self.root)
+        make_repo(base, {"goodmod": mod_file("goodmod", [a])}, config={"same_version_rebuilds": False})
+        make_repo(self.root, {"goodmod": mod_file("goodmod", [a, b])}, config={"same_version_rebuilds": True})
+        rep = run(self.root, base=base, zips=self.zips)
+        self.assertTrue(has(rep.errors, "same-version rebuilds are switched off"), rep.text())
+        self.assertTrue(has(rep.warnings, "index.config.json", "base branch's copy"), rep.text())
+
     def test_never_allowable_fails_even_with_allow(self):
         files = {"sfmods/dlcmod/x.gd": 'extends Node\nfunc _ready():\n\tStats.save_data["phoenix_dlc"] = true\n'}
         v = make_release(self.zips, "dlcmod", files=files,

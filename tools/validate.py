@@ -244,6 +244,23 @@ def check_repo_files(rep, tree):
     return reviewers, config, revoked
 
 
+def trusted_settings(rep, tree, base_tree, default_branch, reviewers, config):
+    """On a pull request the BASE branch's reviewers.json and index.config.json
+    decide, like its tools and key: otherwise a PR could add its own name as a
+    reviewer (scan_allow "by", reviewed_by) or switch same-version rebuilds
+    back on, and pass. A change to either file takes effect once it is merged.
+    On the default branch (already merged) the files as they are decide."""
+    if base_tree is None or default_branch:
+        return reviewers, config
+    for rel in ("reviewers.json", "index.config.json"):
+        if rel in base_tree.files and base_tree.files.get(rel) != tree.files.get(rel):
+            rep.warn(rel, "changed in this pull request; the checks use the base branch's copy until it "
+                          "is merged. Only Frogorian changes it")
+    b_reviewers, b_config, _ = check_repo_files(Report(), base_tree)
+    return (b_reviewers if "reviewers.json" in base_tree.files else reviewers,
+            b_config if "index.config.json" in base_tree.files else config)
+
+
 def check_mod_file(rep, mid, mf, ctx):
     """Checks 1, 3, 7 and 9 for one mods/<id>.json. Returns True if usable."""
     where = "mods/%s.json" % mid
@@ -514,6 +531,7 @@ def validate(root, base_tree=None, zsrc=None, default_branch=False, tree=None, k
     tree = tree or Tree.from_dir(root)
     zsrc = zsrc or ZipSource(offline=True)
     reviewers, config, revoked_obj = check_repo_files(rep, tree)
+    reviewers, config = trusted_settings(rep, tree, base_tree, default_branch, reviewers, config)
     base_revoked = None
     if base_tree is not None and "revoked.json" in base_tree.files:
         try:
@@ -597,9 +615,12 @@ def main(argv=None):
             base = Tree.from_dir(a.base_dir)
         cfg = {}
         try:
-            cfg = indexlib.load_json(os.path.join(a.root, "index.config.json"))
-        except JsonError:
+            # download limits: the base branch's (trusted) settings when CI passes them
+            cfg = indexlib.load_json(os.path.join(a.base_dir or a.root, "index.config.json"))
+        except (JsonError, OSError):
             pass
+        if not isinstance(cfg, dict):
+            cfg = {}
         zsrc = ZipSource(zips_dir=a.zips, offline=a.offline,
                          max_bytes=int(cfg.get("max_download_bytes", 200 << 20)),
                          timeout=float(cfg.get("download_timeout_seconds", 30)))
