@@ -2,9 +2,13 @@
 
 The rules in `C:\Coding\Sir Fallen\AGENTS.md` apply.
 
-**Never press Play** (modded or normal), and never call the `spawn_game` command.
-That starts Sir Fallen, and Frogorian is the only one who runs the game. `npm run tauri dev`
-to look at the window is fine; clicking Play in it is not.
+**Launch only in the Next edition** (`npm run tauri dev`), and only by the
+steps in `C:\Coding\Sir Fallen\AGENTS.md` ("The one exception"): it starts
+the game with the test save `%APPDATA%\SirFallenModdedNext`. Before Launch,
+record checksums of `%APPDATA%\SirFallen` and `%APPDATA%\SirFallenModded`;
+after the game closes, check they are unchanged, and stop everything if not.
+Never launch a live-edition build. A game started this way can't reach Steam
+from an agent's shell (that is expected).
 
 `npm test`, `npm run typecheck` and `npm run build` are safe: the tests use
 an in-memory fake host (`tests/fakehost.ts`) and touch no real files.
