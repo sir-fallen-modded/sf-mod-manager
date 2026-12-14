@@ -38,7 +38,8 @@ extends Node
 const LOADER_VERSION := "1.0.0"
 const REPORT_FORMAT := 2
 ## The modded save folders a launch may use (SPEC 12): live, and the workspace build.
-const USER_DIRS := ["SirFallenModded", "SirFallenModdedNext"]
+## SirFallenModdedAgent: the save agents test with (sfmod devprep, never the manager).
+const USER_DIRS := ["SirFallenModded", "SirFallenModdedNext", "SirFallenModdedAgent"]
 ## What a format-1 launch file (the friends-test manager) means.
 const V1_USER_DIR := "SirFallenModded"
 const STEAM_SCRIPT := "res://singletons/steam.gd"

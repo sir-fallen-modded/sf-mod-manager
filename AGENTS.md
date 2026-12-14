@@ -2,13 +2,13 @@
 
 The rules in `C:\Coding\Sir Fallen\AGENTS.md` apply.
 
-**Launch only in the Next edition** (`npm run tauri dev`), and only by the
-steps in `C:\Coding\Sir Fallen\AGENTS.md` ("The one exception"): it starts
-the game with the test save `%APPDATA%\SirFallenModdedNext`. Before Launch,
-record checksums of `%APPDATA%\SirFallen` and `%APPDATA%\SirFallenModded`;
-after the game closes, check they are unchanged, and stop everything if not.
-Never launch a live-edition build. A game started this way can't reach Steam
-from an agent's shell (that is expected).
+**Agents never press Launch** (since 2026-12-14): the Next edition starts the
+game with `%APPDATA%\SirFallenModdedNext`, which is Frogorian's own test save.
+Agents run the game only through `..\sf-sdk\devplay.ps1` (their own save,
+`SirFallenModdedAgent`; see `C:\Coding\Sir Fallen\AGENTS.md`). To look at
+the manager's screens, use `npm run dev` (a browser, sample data in memory,
+Launch starts nothing) or `npm run tauri dev` without pressing Launch. Never
+build or run a live-edition build.
 
 `npm test`, `npm run typecheck` and `npm run build` are safe: the tests use
 an in-memory fake host (`tests/fakehost.ts`) and touch no real files.
