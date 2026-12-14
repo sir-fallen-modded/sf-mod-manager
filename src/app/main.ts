@@ -861,9 +861,18 @@ async function act(el: HTMLElement) {
       if ((await ask({ title: "Remove your local copy?", body: "The zip you added (or the link to your folder) goes. Your folder itself isn't touched.", ok: "Remove", danger: true })) === null) return;
       await mgr.removeLocalMod(id);
       if (p.mods[id]) p.mods[id] = { ...p.mods[id], source: undefined, pin: undefined };
-      await saveProfiles();
       await refreshAvailable();
-      setStatus("Removed the local copy.");
+      // With no other copy (none in the mod list), it leaves the profiles too,
+      // instead of blocking Launch with "isn't available".
+      const none = !S.available.some((a) => a.id === id);
+      if (none) {
+        for (const q of S.profiles.profiles) {
+          delete q.mods[id];
+          if (q.packs) q.packs = q.packs.filter((x) => x !== id);
+        }
+      }
+      await saveProfiles();
+      setStatus(none ? "Removed the local copy. There's no other copy, so it's out of your profiles too." : "Removed the local copy.");
       break;
     }
     case "toggle-pack":
@@ -896,6 +905,12 @@ async function act(el: HTMLElement) {
       });
       return;
     case "play": {
+      // A profile that can't start says why first, before the notice below.
+      const pre = resolveProfile(p, S.available, buildId());
+      if (isError(pre)) {
+        setStatus(pre.errors.join(" "));
+        break;
+      }
       if (!S.settings!.hideLaunchNotice) {
         const r = await ask({
           title: "Playing with mods",

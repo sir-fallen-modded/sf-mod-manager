@@ -426,7 +426,15 @@ func _finding(severity: String, kind: String, text: String, ids: Array, target :
 func _refuse(kind: String, text: String, ids: Array, target := "", method := "") -> void:
 	_finding("error", kind, text, ids, target, method)
 	_write_overlaps()
-	_fail(text + "\n\nTurn one of them off in the mod manager.")
+	# Core can't be turned off, so with one other mod that is the one to turn off.
+	var others := []
+	for i in ids:
+		if str(i) != "core" and not others.has(str(i)):
+			others.append(str(i))
+	if others.size() == 1:
+		_fail(text + "\n\nTurn %s off in the mod manager." % _mod_name(others[0]))
+	else:
+		_fail(text + "\n\nTurn one of them off in the mod manager.")
 
 
 func _check_mods() -> bool:
