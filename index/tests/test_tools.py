@@ -21,7 +21,7 @@ def make_repo(d, mods=None, revoked=None, reviewers=("frogorian",), config=None)
     with open(os.path.join(d, "index.config.json"), "w") as f:
         json.dump(config or {"same_version_rebuilds": True}, f)
     with open(os.path.join(d, "revoked.json"), "w") as f:
-        json.dump(revoked or {"revoked": [], "retired": [{"id": "bhop_fix", "note": "Now part of Core."}]}, f)
+        json.dump(revoked or {"revoked": []}, f)
     for mid, mf in (mods or {}).items():
         write_mod(d, mid, mf)
     return d
@@ -127,8 +127,7 @@ class Schemas(unittest.TestCase):
     def test_seed_entries_valid(self):
         s = indexlib.Schema("mod-file.schema.json")
         files = sorted(os.listdir(os.path.join(ROOT, "mods")))
-        self.assertEqual(files, ["example_pack.json", "level_editor.json", "practice.json", "tas.json",
-                                 "uncapped_fps.json", "unlock_everything.json"])
+        self.assertEqual(files, ["level_editor.json", "practice.json", "tas.json", "uncapped_fps.json"])
         for name in files:
             mf = indexlib.load_json(os.path.join(ROOT, "mods", name))
             self.assertEqual(s.errors(mf), [], name)
@@ -160,12 +159,11 @@ class Schemas(unittest.TestCase):
         s = indexlib.Schema("revoked.schema.json")
         self.assertEqual(s.errors(indexlib.load_json(os.path.join(ROOT, "revoked.json"))), [])
         ok = {"revoked": [{"sha256": "a" * 64, "id": "x_mod", "version": "1.0.0", "reason": "Crashes", "at": "2026-12-12"},
-                          {"id": "evil", "versions": "*", "reason": "Malware", "at": "2026-12-12"}], "retired": []}
+                          {"id": "evil", "versions": "*", "reason": "Malware", "at": "2026-12-12"}]}
         self.assertEqual(s.errors(ok), [])
-        bad = {"revoked": [{"id": "evil", "reason": "Malware", "at": "2026-12-12"}], "retired": []}
+        bad = {"revoked": [{"id": "evil", "reason": "Malware", "at": "2026-12-12"}]}
         self.assertTrue(s.errors(bad))
-        both = {"revoked": [{"sha256": "a" * 64, "id": "evil", "versions": "*", "reason": "x y", "at": "2026-12-12"}],
-                "retired": []}
+        both = {"revoked": [{"sha256": "a" * 64, "id": "evil", "versions": "*", "reason": "x y", "at": "2026-12-12"}]}
         self.assertTrue(s.errors(both))
 
 
@@ -194,7 +192,7 @@ class Validate(unittest.TestCase):
         v = make_release(self.zips)
         make_repo(self.root, {"othername": mod_file("goodmod", [v])})
         self.assertTrue(has(run(self.root, zips=self.zips).errors, "not the file name"))
-        for bad in ("core", "bhop_fix"):
+        for bad in ("core",):
             with self.subTest(bad=bad):
                 shutil.rmtree(self.root)
                 vb = make_release(self.zips, bad)
@@ -202,8 +200,7 @@ class Validate(unittest.TestCase):
                 self.assertTrue(run(self.root, zips=self.zips).errors)
         shutil.rmtree(self.root)
         make_repo(self.root, {"evil": mod_file("evil", [make_release(self.zips, "evil")])},
-                  revoked={"revoked": [{"id": "evil", "versions": "*", "reason": "Malware", "at": "2026-12-12"}],
-                           "retired": []})
+                  revoked={"revoked": [{"id": "evil", "versions": "*", "reason": "Malware", "at": "2026-12-12"}]})
         self.assertTrue(has(run(self.root, zips=self.zips).errors, "revoked for every version"))
 
     def test_stray_file_in_mods(self):
@@ -402,16 +399,12 @@ class Validate(unittest.TestCase):
         rev = {"revoked": [
             {"sha256": v["sha256"], "id": "wrong_mod", "version": "1.0.0", "reason": "Crashes", "at": "2026-12-12"},
             {"id": "goodmod", "versions": ">=1.0", "reason": "Bad range", "at": "2026-12-12"},
-        ], "retired": [{"id": "bhop_fix", "note": "Now part of Core."}]}
+        ]}
         make_repo(self.root, {"goodmod": mod_file("goodmod", [v])}, revoked=rev)
         rep = run(self.root, zips=self.zips)
         self.assertTrue(has(rep.errors, "belongs to goodmod"))
         self.assertTrue(has(rep.errors, "versions:"))
         self.assertTrue(has(rep.warnings, "is revoked"))
-
-    def test_retired_ids_stay_retired(self):
-        base = self.base_and_head({}, {}, head_revoked={"revoked": [], "retired": []})
-        self.assertTrue(has(run(self.root, base=base, offline=True).errors, "retired id 'bhop_fix' was removed"))
 
     def test_offline_skips_zip_checks(self):
         v = make_release(self.zips)
@@ -450,8 +443,7 @@ class BuildAndSign(unittest.TestCase):
                               "todo_mod": mod_file("todo_mod", [todo]),
                               "gone_mod": mod_file("gone_mod", [revoked])},
                   revoked={"revoked": [{"sha256": revoked["sha256"], "id": "gone_mod", "version": "1.0.0",
-                                        "reason": "Crashes on load", "at": "2026-12-12"}],
-                           "retired": [{"id": "bhop_fix", "note": "Now part of Core."}]})
+                                        "reason": "Crashes on load", "at": "2026-12-12"}]})
         shutil.copy(self.pub, os.path.join(self.root, "keys", "index_public.pem"))
         self.out = os.path.join(self.root, "site", "index-v2.json")
 
@@ -475,7 +467,7 @@ class BuildAndSign(unittest.TestCase):
         self.assertEqual(idx["seq"], 1)
         self.assertEqual([m["id"] for m in idx["mods"]], ["goodmod"])
         self.assertEqual(idx["revoked"][0]["id"], "gone_mod")
-        self.assertEqual(idx["retired"][0]["id"], "bhop_fix")
+        self.assertNotIn("retired", idx)
         e = idx["mods"][0]
         self.assertEqual(e["source"], {"repo": "https://github.com/example/goodmod", "commit": "a" * 40, "tag": "v1.0.0"})
         self.assertEqual(indexlib.Schema("index.v2.schema.json").errors(idx), [])

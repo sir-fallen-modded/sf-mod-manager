@@ -16,7 +16,8 @@ import { zipManifest } from "./zipread.ts";
 import { readManifest, checkManifest, modType } from "./manifest.ts";
 import { checkModZip, MAX_TOTAL } from "./zipcheck.ts";
 import { zipDevFolder } from "./devzip.ts";
-import { revocationFor, BUILT_IN_RETIRED, type Revocation } from "./revoke.ts";
+import { revocationFor, type Revocation } from "./revoke.ts";
+import { pruneGoneMods } from "./profiles.ts";
 import { compareVersions } from "./semver.ts";
 import type { Available, BootReport, ModIndex, ModManifest, Profile } from "./types.ts";
 
@@ -513,8 +514,10 @@ export class Manager {
   /**
    * After a list is accepted (fresh or cached) and at start: withdrawn mods
    * (SPEC 9.4) are turned off in every profile, their zips deleted and local
-   * copies removed; retired ids (SPEC 1.3, 4) leave the profiles. Returns the
-   * notices to show; each is returned only once (<home>\notices_seen.json).
+   * copies removed. Mods the list no longer has (taken out of it, like Unlock
+   * Everything) leave every profile and their downloads are deleted, without a
+   * notice; local copies stay. Returns the notices to show; each is returned
+   * only once (<home>\notices_seen.json).
    */
   async applyIndexRules(idx: ModIndex | null): Promise<string[]> {
     const home = await this.home();
@@ -559,18 +562,15 @@ export class Manager {
     // profiles: off when nothing that can run is left; pins to a withdrawn version go
     const { profiles, active } = await this.profiles();
     const avail = await this.available(idx);
-    const retired = [...BUILT_IN_RETIRED, ...(idx?.retired ?? [])];
     let changed = false;
-    for (const p of profiles) {
-      for (const t of retired) {
-        if (p.mods[t.id] || p.packs?.includes(t.id)) {
-          delete p.mods[t.id];
-          delete p.configs[t.id];
-          p.packs = p.packs?.filter((x) => x !== t.id);
-          changed = true;
-          notice(`retired:${t.id}`, t.note);
-        }
+    if (idx) {
+      const keep = new Set([CORE_ID, ...idx.mods.map((m) => m.id), ...(await this.localMods()).map((l) => l.id)]);
+      for (const d of await this.host.listDir(join(home, "mods"))) {
+        if (d.isDir && !keep.has(d.name)) await this.host.removeDir(join(home, "mods", d.name));
       }
+      if (pruneGoneMods(profiles, keep).length) changed = true;
+    }
+    for (const p of profiles) {
       for (const [id, pm] of Object.entries(p.mods)) {
         const versions = avail.filter((a) => a.id === id);
         if (pm.pin && revocationFor(revs, { id, version: pm.pin }) && !versions.some((a) => a.version === pm.pin)) {

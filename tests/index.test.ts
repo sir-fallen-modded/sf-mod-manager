@@ -28,7 +28,6 @@ function v2index(seq: number, extra: Partial<ModIndex> = {}): ModIndex {
     generated: "2026-12-11T12:00:00Z",
     mods: [{ id: "tas", version: "1.0.0", type: "code", sha256: sha(tasZip), size: tasZip.length, urls: ["https://mirror.example/tas.zip", "http://evil.example/tas.zip"], manifest: v2man("tas"), changelog: "" }],
     revoked: [],
-    retired: [],
     ...extra,
   };
 }
@@ -152,7 +151,7 @@ describe("downloads (SPEC 9.2)", () => {
   });
 });
 
-describe("revocation and retired ids (SPEC 9.4, 4)", () => {
+describe("revocation, and mods the list dropped (SPEC 9.4)", () => {
   it("matches by sha256, or by id and version range", () => {
     expect(revokes({ sha256: "AB", reason: "x" }, { id: "a", version: "1.0.0", sha256: "ab" })).toBe(true);
     expect(revokes({ id: "a", versions: "*", reason: "x" }, { id: "a", version: "3.0.0" })).toBe(true);
@@ -177,16 +176,38 @@ describe("revocation and retired ids (SPEC 9.4, 4)", () => {
     const idx = v2index(3, { mods: [], revoked: [{ id: "evil_mod", versions: "*", reason: "Malware", at: "2026-12-12" }, { sha256: sha(tasZip), id: "tas", version: "1.0.0", reason: "Crashes on load" }] });
     const notices = await m.applyIndexRules(idx);
     expect(notices.sort()).toEqual([
-      "Bhop Fix is now part of Sir Fallen Core.",
       "Evil 1.0.0 was withdrawn: Malware. It has been turned off.",
       "tas 1.0.0 was withdrawn: Crashes on load. It has been turned off.",
     ]);
     const { profiles } = await m.profiles();
-    expect(profiles[0].mods).toEqual({ tas: { enabled: false }, evil_mod: { enabled: false } });
-    expect(profiles[1].mods.evil_mod.enabled).toBe(false);
+    // none of them is in the list any more, so they leave the profiles too
+    expect(profiles[0].mods).toEqual({});
+    expect(profiles[0].configs).toEqual({});
+    expect(profiles[1].mods).toEqual({});
     expect(await h.exists(`${HOME}\\mods\\tas\\1.0.0.zip`)).toBe(false);
     expect(await m.localMods()).toEqual([]);
     expect(await m.importLocalZip("C:\\dl\\evil.zip")).toMatch(/withdrawn: Malware/);
     expect(await m.applyIndexRules(idx)).toEqual([]); // once
+  });
+  it("drops mods the list no longer has: out of every profile, downloads deleted, no notice", async () => {
+    const h = new FakeHost();
+    const m = mgr(h);
+    h.put(`${HOME}\\mods\\tas\\1.0.0.zip`, tasZip);
+    h.put(`${HOME}\\mods\\unlock_everything\\1.0.0.zip`, tasZip);
+    await m.saveProfiles({
+      active: "A",
+      profiles: [{ name: "A", mods: { tas: { enabled: true }, unlock_everything: { enabled: true } }, configs: { unlock_everything: { x: 1 } } }],
+    });
+    const idx = v2index(4); // lists tas only
+    expect(await m.applyIndexRules(idx)).toEqual([]);
+    const { profiles } = await m.profiles();
+    expect(profiles[0].mods).toEqual({ tas: { enabled: true } });
+    expect(profiles[0].configs).toEqual({});
+    expect(await h.exists(`${HOME}\\mods\\unlock_everything\\1.0.0.zip`)).toBe(false);
+    expect(await h.exists(`${HOME}\\mods\\tas\\1.0.0.zip`)).toBe(true);
+    // without a list (offline, nothing cached) nothing is dropped
+    await m.saveProfiles({ active: "A", profiles: [{ name: "A", mods: { gone: { enabled: true } }, configs: {} }] });
+    await m.applyIndexRules(null);
+    expect((await m.profiles()).profiles[0].mods).toEqual({ gone: { enabled: true } });
   });
 });

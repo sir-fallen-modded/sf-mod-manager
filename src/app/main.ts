@@ -12,7 +12,7 @@ import { EDITION } from "../core/edition.ts";
 import { TauriHost } from "./tauri_host.ts";
 import { Manager, type GameInfo, type LocalMod, type SaveInfo, type Settings } from "../core/manager.ts";
 import { resolveProfile, isError, CORE_ID } from "../core/resolve.ts";
-import { shareCode, parseShareCode, newProfile, uniqueName, pruneGoneMods, togglePack, movePack } from "../core/profiles.ts";
+import { shareCode, parseShareCode, newProfile, uniqueName, togglePack, movePack } from "../core/profiles.ts";
 import { compareVersions } from "../core/semver.ts";
 import { modType } from "../core/manifest.ts";
 import { keyConfigured } from "../core/trust.ts";
@@ -62,7 +62,7 @@ const S = {
   lastReport: [] as ReportLine[], // what the loader said about the last launch (Settings)
   lastPacks: null as PacksReport | null, // what the loader did with each resource pack (Settings)
   localPaths: {} as Record<string, string>, // dev folders by mod id (Mods page)
-  notices: [] as string[], // withdrawn mods, retired ones (red, until closed)
+  notices: [] as string[], // withdrawn mods (red, until closed)
   managerUpdate: null as null | {
     version: string;
     state: "found" | "downloading" | "installing" | "failed";
@@ -96,13 +96,11 @@ function setStatus(s: string) {
 
 // --- loading -----------------------------------------------------------------
 
-/** Withdrawn and retired mods (SPEC 9.4, 4): turned off; their notices shown once. */
+/** Withdrawn mods (SPEC 9.4): turned off, notices shown once; mods no longer listed: gone. */
 async function applyIndexRules() {
   const fresh = await mgr.applyIndexRules(S.index);
-  if (fresh.length) {
-    S.notices.push(...fresh);
-    S.profiles = await mgr.profiles();
-  }
+  S.notices.push(...fresh);
+  S.profiles = await mgr.profiles(); // it may also have taken mods the list dropped out of them
   await refreshAvailable();
 }
 
@@ -212,15 +210,6 @@ async function refreshIndex(loud: boolean) {
     if (loud) setStatus(r.note || `Mod list updated: ${r.index.mods.length} mod version(s).`);
   }
   await applyIndexRules();
-  // With a fresh list, mods that exist nowhere any more (removed, or merged into
-  // another mod) leave the profiles instead of blocking Launch.
-  if (typeof r !== "string" && r.fresh) {
-    const gone = pruneGoneMods(S.profiles.profiles, new Set(S.available.map((a) => a.id)));
-    if (gone.length) {
-      await saveProfiles();
-      setStatus(`Removed from your profiles (no longer offered): ${[...new Set(gone.map((g) => g.id))].join(", ")}.`);
-    }
-  }
   render();
 }
 

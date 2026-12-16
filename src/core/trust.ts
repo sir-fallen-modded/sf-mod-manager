@@ -119,7 +119,6 @@ export async function openIndex(payload: unknown, pem = MODS_PUBLIC_KEY_PEM, ed:
   idx.revoked = (Array.isArray(idx.revoked) ? idx.revoked : []).filter(
     (r) => r && typeof r === "object" && typeof r.reason === "string" && textOrNone(r.sha256) && textOrNone(r.id) && textOrNone(r.version) && textOrNone(r.versions),
   );
-  idx.retired = (Array.isArray(idx.retired) ? idx.retired : []).filter((r) => r && typeof r.id === "string");
   return idx;
 }
 

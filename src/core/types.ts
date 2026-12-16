@@ -2,7 +2,7 @@
 // them), the signed index, profiles, and the loader's report.
 
 import type { OverlapReport } from "./overlap.ts";
-import type { Revocation, Retired } from "./revoke.ts";
+import type { Revocation } from "./revoke.ts";
 
 export interface AutoloadDecl {
   name: string;
@@ -86,7 +86,6 @@ export interface ModIndex {
   generated: number | string;
   mods: IndexEntry[];
   revoked?: Revocation[];
-  retired?: Retired[];
 }
 
 /** A mod version the manager can use: from the index, or a zip on disk. */

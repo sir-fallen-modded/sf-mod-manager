@@ -21,7 +21,7 @@ Checks (numbers as in SPEC 10.4):
     sha256, zip safety, manifest in the zip = manifest in the entry.
  5. Scanner; errors not covered by scan_allow fail.
  6. Packs: the scanner's pack rules.
- 7. Ids: not core, not retired, not revoked for every version, no duplicates.
+ 7. Ids: not core, not revoked for every version, no duplicates.
     Revocation list sanity.
  8. site/index-v2.json: signature and content.
  9. Reviewed: reviewed_by names are in reviewers.json.
@@ -215,7 +215,7 @@ def _schema_errors(rep, where, schema, value):
 
 def check_repo_files(rep, tree):
     """Config files. Returns (reviewers, config, revoked_obj)."""
-    reviewers, config, revoked = [], {}, {"revoked": [], "retired": []}
+    reviewers, config, revoked = [], {}, {"revoked": []}
     text = tree.files.get("reviewers.json")
     if text is None:
         rep.err("reviewers.json", "missing")
@@ -274,8 +274,6 @@ def check_mod_file(rep, mid, mf, ctx):
         rep.err(where, "id %r is not the file name" % mf["id"])
     if mid == "core":
         rep.err(where, "Core is never listed: it ships inside the manager")
-    if mid in ctx["retired"]:
-        rep.err(where, "id %r is retired (%s)" % (mid, ctx["retired"][mid]))
     for r in ctx["revoked"]:
         if r.get("id") == mid and r.get("versions", "").strip() == "*":
             rep.err(where, "id %r is revoked for every version (%s)" % (mid, r.get("reason")))
@@ -458,21 +456,11 @@ def check_revocations(rep, revoked_obj, mods, base_revoked):
                     rep.err(where, "sha256 is %s %s, not version %s" % (mid, v.get("version"), r["version"]))
             if not hits:
                 rep.note(where, "sha256 is not a listed build (fine for local or old builds)")
-    retired = {}
-    for i, r in enumerate(revoked_obj.get("retired", [])):
-        if r["id"] in retired:
-            rep.err("revoked.json retired[%d]" % i, "id %r listed twice" % r["id"])
-        retired[r["id"]] = r.get("note", "")
     if base_revoked is not None:
         cur = {json.dumps(r, sort_keys=True) for r in revs}
         for r in base_revoked.get("revoked", []):
             if json.dumps(r, sort_keys=True) not in cur:
                 rep.warn("revoked.json", "a revocation was removed or changed: %s" % json.dumps(r))
-        cur_ret = {r["id"] for r in revoked_obj.get("retired", [])}
-        for r in base_revoked.get("retired", []):
-            if r.get("id") not in cur_ret:
-                rep.err("revoked.json", "retired id %r was removed; ids stay retired forever" % r.get("id"))
-    return retired
 
 
 def check_site_index(rep, root, tree, base_tree, default_branch, key_path=None):
@@ -555,10 +543,10 @@ def validate(root, base_tree=None, zsrc=None, default_branch=False, tree=None, k
             rep.err("mods/%s.json" % mid, "same id as mods/%s.json" % lower[mid.lower()])
         lower[mid.lower()] = mid
 
-    retired = check_revocations(rep, revoked_obj, mods, base_revoked)
+    check_revocations(rep, revoked_obj, mods, base_revoked)
     ctx = {
         "reviewers": set(reviewers), "config": config, "revoked": revoked_obj.get("revoked", []),
-        "retired": retired, "default_branch": default_branch, "shas": {}, "scans": [],
+        "default_branch": default_branch, "shas": {}, "scans": [],
         "mod_schema": indexlib.Schema("mod-file.schema.json"),
         "manifest_schema": indexlib.Schema("manifest.v2.schema.json"),
     }

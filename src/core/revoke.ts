@@ -15,14 +15,6 @@ export interface Revocation {
   at?: string;
 }
 
-export interface Retired {
-  id: string;
-  note: string;
-}
-
-/** Retired ids the manager knows by itself (SPEC 4): dropped from profiles with a note once. */
-export const BUILT_IN_RETIRED: Retired[] = [{ id: "bhop_fix", note: "Bhop Fix is now part of Sir Fallen Core." }];
-
 /** Does this revocation cover the mod? sha256 equal, or id equal and the version in range. */
 export function revokes(r: Revocation, mod: { id: string; version: string; sha256?: string }): boolean {
   if (r.sha256 && mod.sha256 && r.sha256.toLowerCase() === mod.sha256.toLowerCase()) return true;

@@ -10,7 +10,7 @@ only checks the signature (tools/validate.py).
 What goes in: every reviewed version in mods/*.json (reviewed_by names are in
 reviewers.json), except placeholders ("todo") and revoked builds. For the same
 id and version only the newest build (last in the file) is listed. Plus the
-revoked and retired lists from revoked.json.
+revoked list from revoked.json.
 
 seq is the old file's seq + 1, so managers refuse an older list.
 """
@@ -95,7 +95,7 @@ def collect(root):
                 "scan": {"scanner": SCANNER_VERSION, "allowed": [a["key"] for a in v.get("scan_allow", [])]},
             }
     ordered = sorted(entries.values(), key=lambda e: (e["id"], indexlib.parse_version(e["version"])))
-    index = {"format": 2, "mods": ordered, "revoked": revoked, "retired": rev.get("retired", [])}
+    index = {"format": 2, "mods": ordered, "revoked": revoked}
     return index, notes
 
 
