@@ -131,16 +131,21 @@ class Schemas(unittest.TestCase):
         for name in files:
             mf = indexlib.load_json(os.path.join(ROOT, "mods", name))
             self.assertEqual(s.errors(mf), [], name)
-            self.assertTrue(all(v.get("todo") for v in mf["versions"]), name)
             self.assertTrue(mf["repo"].startswith("https://github.com/sir-fallen-modded/"), name)
             for v in mf["versions"]:
-                # allow entries in a placeholder wait for Frogorian's sign-off
+                if v.get("todo"):
+                    continue
+                # released: reviewed, a real zip, allow entries signed off
+                self.assertEqual(v["reviewed_by"], ["frogorian"], name)
+                self.assertTrue(v["reviewed_at"], name)
+                self.assertNotEqual(v["sha256"], "0" * 64, name)
+                self.assertTrue(v["urls"][0].startswith(mf["repo"] + "/releases/download/v%s/" % v["version"]), name)
                 for a in v["scan_allow"]:
-                    self.assertIn("PENDING Frogorian's sign-off", a["why"], name)
+                    self.assertNotIn("PENDING", a["why"], name)
 
     def test_seed_manifests_match_the_mod_repos(self):
-        """The placeholders copy public/mods/<id>/manifest.json (only source
-        differs: it stays on the TODO repo URL until the org exists)."""
+        """Each entry's manifest is the mod repo's manifest.json (plus the
+        fields sfmod build adds to the zip's copy)."""
         mods = os.path.join(ROOT, "..", "mods")
         if not os.path.isdir(mods):
             self.skipTest("no workspace mods folder next to the index")
@@ -152,7 +157,7 @@ class Schemas(unittest.TestCase):
             mf = indexlib.load_json(os.path.join(ROOT, "mods", name))
             want = indexlib.load_json(path)
             want["source"] = mf["repo"]
-            self.assertEqual(mf["versions"][-1]["manifest"], want, mid)
+            self.assertEqual(indexlib.strip_build_fields(mf["versions"][-1]["manifest"]), indexlib.strip_build_fields(want), mid)
             self.assertEqual(mf["type"], want.get("type", "code"), mid)
 
     def test_revoked_schema(self):
