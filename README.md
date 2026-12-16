@@ -12,8 +12,7 @@ count; Steam leaderboards stay off.
 
 ## Download
 
-**[Download the latest release](https://github.com/sir-fallen-modded/sf-mod-manager/releases/latest)**
-(`SirFallenModManager-<version>-setup.exe`). Once installed, it updates itself.
+**[Download the latest release](https://github.com/sir-fallen-modded/sf-mod-manager/releases/latest)**. Once installed, it updates itself.
 
 - How it works with the game: [sf-sdk/DESIGN.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/DESIGN.md).
 - [Contributing](CONTRIBUTING.md). [Security](SECURITY.md).
