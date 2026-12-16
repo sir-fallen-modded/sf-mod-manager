@@ -38,7 +38,7 @@ The tools, scanner, schemas, CI workflow, `reviewers.json`, `revoked.json` and
 - A new scanner trick to catch? Add a fixture that shows it and a test.
 - Never change `keys/index_public.pem` in a normal pull request (CI fails it).
   Only Frogorian changes keys.
-- Revocations and retired ids are added, not removed. Removing one needs a
+- Revocations are added, not removed. Removing one needs a
   reason in the pull request.
 - If you found a way to fool the checks, report it privately first
   ([SECURITY.md](SECURITY.md)).

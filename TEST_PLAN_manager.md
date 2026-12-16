@@ -17,7 +17,7 @@ For a mod list, run the local server from `sf-level-server` on port 8790
 ## 1. Editions (SPEC 12)
 
 1. `npm run tauri dev`. The window title says **(Next)**. UNTESTED
-2. Settings > Modded save shows `...\SirFallenModdedNext`. UNTESTED
+2. Settings > Your save shows `...\SirFallen`, Mods' files `...\SirFallenModdedNext`, Save backups none yet. UNTESTED
 3. With the server off: the Mods page says it couldn't reach the server (no
    crash, no update notice). There is no manager-update check at all. UNTESTED
 4. After the steps below: `SirFallenMods` and `SirFallenModded` have the same
@@ -45,14 +45,15 @@ For a mod list, run the local server from `sf-level-server` on port 8790
    off." It's off in every profile, its zip in `mods\<id>\` is gone. UNTESTED
 2. Restart the manager: the notice doesn't come back. UNTESTED
 3. "Add mod from file" with that mod's zip: refused. UNTESTED
-4. A profile that had `bhop_fix`: it's dropped, with "Bhop Fix is now part of
-   Sir Fallen Mod API." once. UNTESTED
+4. A profile that had `bhop_fix` or `unlock_everything` (mods the list no
+   longer has): they leave the profile and their downloads are deleted, with
+   no notice. UNTESTED
 
 ## 4. Load order and overlaps (SPEC 5, 6)
 
-1. All of Frogorian's mods on: Launch works. The order is now by `order`, not id
-   (SPEC 6.2 vector 7): core, unlock_everything, uncapped_fps, practice,
-   level_editor, tas. Play normally a while (SPEC 15.6). UNTESTED (needs the game)
+1. All of Frogorian's mods on: Launch works. The order is by id (SPEC 6.2
+   vector 7): modapi, level_editor, practice, tas, uncapped_fps. Play normally
+   a while (SPEC 15.6). UNTESTED (needs the game)
 2. Two test mods whose manifests both claim `player_tick`: the Mods page shows
    the error and Launch refuses. UNTESTED
 3. A mod that `replaces` a function another mod `overrides`: yellow

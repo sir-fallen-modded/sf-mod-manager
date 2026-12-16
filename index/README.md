@@ -1,4 +1,4 @@
-# sf-mods-index
+# this index
 
 The curated list of Sir Fallen mods. The Sir Fallen Mod Manager reads the
 signed list (`site/index-v2.json`).
@@ -25,7 +25,7 @@ shows as "Local – not reviewed".
 | Path | What |
 |---|---|
 | `mods/<id>.json` | One file per mod: its versions, zips, checksums, review. |
-| `revoked.json` | Withdrawn builds and retired ids. |
+| `revoked.json` | Withdrawn builds. A mod taken out of `mods/` leaves players' profiles and its download is deleted. |
 | `reviewers.json` | Who may sign off. |
 | `index.config.json` | `same_version_rebuilds` (true until the public release), download limits. |
 | `schema/` | JSON Schemas: manifest v2, mod file, index v2, revoked. |
@@ -68,7 +68,7 @@ wsl.exe -e python3 scanner/sfscan.py <zip or mod folder>
 
 ## Status (2026-12-12)
 
-- The six entries in `mods/` (Frogorian's five mods and Example Pack) are
+- The four entries in `mods/` (Frogorian's mods) are
   placeholders (`"todo"`): the mod repos and releases don't exist on GitHub
   yet. They are never put in the signed list. Their manifests match the
   converted v2 manifests in `public/mods/<id>/`. Level Editor's two
@@ -79,7 +79,7 @@ wsl.exe -e python3 scanner/sfscan.py <zip or mod folder>
 - The CI workflow is written but has never run (no GitHub repo yet).
 - `.github/CODEOWNERS` has no owner yet. TODO: the reviewers' GitHub logins or
   team, once the org exists.
-- Repo URLs: `https://github.com/<org>/sf-mods-index` (TODO: org name).
+- Repo URLs: `https://github.com/<org>/sf-mod-manager` (folder `index/`; TODO: org name).
 
 ## Licence
 

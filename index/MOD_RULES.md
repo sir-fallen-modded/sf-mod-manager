@@ -17,8 +17,11 @@ already there.
    Supporter items), directly or by unlocking "everything" in a loop. Mod API resets
    DLC items to what Steam says you own on every scene change.
 2. **No leaderboard abuse.** Modded runs never reach the game's Steam
-   leaderboards or achievements. A mod must not try to get round the Steam gate,
-   write Steam stats, or upload scores. A mod that changes how the game plays
+   leaderboards. Modded play uses the player's real save, so progress and
+   achievements count, except in assisted runs and Level Editor levels. A mod
+   must not try to get round the Steam gate, call Steam's achievement or stat
+   functions itself, change the save's progress outside normal play, or upload
+   scores. A mod that changes how the game plays
    (speed, physics, inputs, timers, checkpoints, save states) must mark its runs
    as assisted (`ModAPI.register_mode`). A mod with its own boards keeps them
    separate from the game's.
@@ -70,7 +73,7 @@ already there.
 - One public git repo per mod, with `README.md`, `CHANGELOG.md` and `LICENSE`.
 - Manifest v2 with `licence` and `source`.
 - The zip in the list is built from a tagged commit in that repo.
-- Ids are unique forever. `core` and retired ids (`bhop_fix`) can't be used.
+- Ids are unique forever. `modapi` and its old id `core` can't be used.
 
 ## What happens when a rule is broken
 

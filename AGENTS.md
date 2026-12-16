@@ -3,7 +3,9 @@
 The rules in `C:\Coding\Sir Fallen\AGENTS.md` apply.
 
 **Agents never press Launch** (since 2026-12-14): the Next edition starts the
-game with `%APPDATA%\SirFallenModdedNext`, which is Frogorian's own test save.
+game on Frogorian's REAL save (`%APPDATA%\SirFallen`, since 2026-12-15) with
+real achievements, and its mods' folder `%APPDATA%\SirFallenModdedNext` is
+Frogorian's too. Never call `restore_save` / Restore outside unit tests.
 Agents run the game only through `..\sf-sdk\devplay.ps1` (their own save,
 `SirFallenModdedAgent`; see `C:\Coding\Sir Fallen\AGENTS.md`). To look at
 the manager's screens, use `npm run dev` (a browser, sample data in memory,

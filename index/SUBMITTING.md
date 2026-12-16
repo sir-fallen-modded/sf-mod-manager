@@ -17,7 +17,7 @@ Read the [mod rules](MOD_RULES.md) first. Every listed mod follows them.
 - Use manifest v2 (`"manifest": 2`). A listed mod needs `licence` and
   `source` (your repo's `https://` URL).
 - The id: lowercase letters, digits and `_`, starting with a letter. It must
-  be new: not `core`, not used by another mod, not retired (`bhop_fix`).
+  be new: not `modapi` or `core`, not used by another mod.
 - Keep your files under `res/sfmods/<id>/`.
 - Run the checks: `sfmod check <id>` (in sf-sdk) and the scanner:
   `python3 scanner/sfscan.py path/to/your/mod`. Fix what you can. For anything

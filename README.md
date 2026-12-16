@@ -10,14 +10,17 @@ A Windows app for playing Sir Fallen with mods:
   button.
 
 Modded play runs a copy of the Steam game's exe from the manager's own folder,
-with its own save. The Steam folder and the Steam save are only ever read.
-Modded runs never reach Steam leaderboards or achievements.
+on your real save (`%APPDATA%\SirFallen`): progress, unlocks and achievements
+count; Steam leaderboards stay off. Runs with the TAS or practice tools on, and
+Level Editor levels, don't count at all. The save is backed up before every
+Launch (the last 20, and the first one for good) and can be restored in
+Settings. The Steam game folder is only ever read.
 
 - How it works with the game: [../sf-sdk/DESIGN.md](../sf-sdk/DESIGN.md).
 - What to test: [TEST_PLAN_manager.md](TEST_PLAN_manager.md) and
   [../sf-sdk/TEST_PLAN.md](../sf-sdk/TEST_PLAN.md).
 - [Contributing](CONTRIBUTING.md). [Security](SECURITY.md).
-  [Mod rules](../sf-mods-index/MOD_RULES.md).
+  [Mod rules](../sf-mod-manager/index/MOD_RULES.md).
 
 ## Status
 
@@ -35,7 +38,8 @@ One build-time switch, `SF_EDITION` (`src/core/edition.ts`,
 | App id | `com.sirfallen.modmanager.next` | `com.sirfallen.modmanager` |
 | Window title | Sir Fallen Mod Manager (Next) | Sir Fallen Mod Manager |
 | Data | `%LOCALAPPDATA%\SirFallenModsNext` | `%LOCALAPPDATA%\SirFallenMods` |
-| Modded save | `%APPDATA%\SirFallenModdedNext` | `%APPDATA%\SirFallenModded` |
+| Mods' files (the game's user://) | `%APPDATA%\SirFallenModdedNext` | `%APPDATA%\SirFallenModded` |
+| Game save | `%APPDATA%\SirFallen` (real) | `%APPDATA%\SirFallen` (real) |
 | Server | `http://127.0.0.1:8790`, no game key | the Pi, with the built-in game key |
 | Mod list key | test key (`npm run set-keys`) | Frogorian's current key (in `trust.ts`) |
 | Updater | off | on (`src-tauri/tauri.live.conf.json`) |
@@ -103,7 +107,8 @@ The edition's folder in `%LOCALAPPDATA%` (`SirFallenModsNext` / `SirFallenMods`)
 - `index_cache.json` (the signed list), `index_seq.json` (the newest `seq` accepted), `notices_seen.json`;
 - `runtime\<steam build>\`: the exe copy, `override.cfg`, `sf_launch.json`,
   `sf_report.json`;
-- `save_backups\<time>\`: the modded save, backed up before each Play;
+- `save_backups\<time>\`: your real save (account folders, `custom_player_texture`,
+  `settings.cfg`, `backup.json`), backed up before each Launch;
 - `learned_autoloads.json`.
 
 ## The server

@@ -95,7 +95,7 @@ Mods must never unlock paid DLC. This is a hard rule.
   allowed. Mod API's guard also resets these keys while modded (SPEC 3.7).
 - `dlc.gold` (the gold armour) is a warning until you confirm whether it
   belongs to the Supporter DLC. If it does, make it an error in
-  `scanner/rules.json` and fix Unlock Everything.
+  `scanner/rules.json`.
 - Also look for loops that set "every" item or skin: they unlock DLC items
   without naming them.
 

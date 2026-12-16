@@ -60,4 +60,4 @@ came from.
 - **Game key:** the `X-Game-Key` the game and manager send only keeps casual
   visitors out. It ships inside the game, so it isn't a secret.
 
-Mod rules: [MOD_RULES.md](../sf-mods-index/MOD_RULES.md).
+Mod rules: [MOD_RULES.md](../sf-mod-manager/index/MOD_RULES.md).
