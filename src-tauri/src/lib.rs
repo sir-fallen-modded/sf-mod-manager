@@ -717,7 +717,7 @@ mod tests {
         assert!(!backup_dir_ok(&format!("{}\\..\\x", root)));
         assert!(!backup_dir_ok("C:\\Users\\t\\AppData\\Roaming\\SirFallen\\7656"));
         assert!(!backup_dir_ok("C:\\Users\\t\\AppData\\Local\\SirFallenMods\\save_backups\\x") || edition::is_live());
-        assert!(save_part("76561198330961235", true));
+        assert!(save_part("76561190000000000", true));
         assert!(save_part("custom_player_texture", true));
         assert!(save_part("settings.cfg", false));
         assert!(!save_part("backup.json", false));

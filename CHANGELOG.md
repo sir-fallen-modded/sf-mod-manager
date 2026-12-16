@@ -5,8 +5,8 @@ the version being published. While friends test, every build is 1.0.0 (builds
 are told apart by their build time), so keep adding to the 1.0.0 section.
 
 ## 1.0.0
-- Friends test: mods from the Pi, profiles and share codes, Launch, a separate
-  modded save, imports the standalone Level Editor, updates itself.
+- Mods from the project's server, profiles and share codes, Launch, imports the
+  standalone Level Editor, updates itself.
 - Updates itself to newer builds of 1.0.0 (tested Dec 8).
 - Updates install in the background at start-up: the manager opens on the new build.
 - Background update tested (Dec 8).

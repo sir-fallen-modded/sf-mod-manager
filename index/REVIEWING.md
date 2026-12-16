@@ -73,7 +73,7 @@ When you accept an error finding, add an entry to that version's
 
 ```json
 "scan_allow": [
-  { "key": "net.http:level_editor/*", "by": "frogorian", "why": "Level sharing server (sf-level-server)" }
+  { "key": "net.http:level_editor/*", "by": "frogorian", "why": "Level sharing server" }
 ]
 ```
 
@@ -116,7 +116,7 @@ Mods must never unlock paid DLC. This is a hard rule.
 2. CI is fully green. Merge.
 3. On your PC: `python3 tools/build_index.py --key <your private key>`.
    This writes `site/index-v2.json` with a higher `seq`. Commit and push it.
-   Agents use the test key only; never put the real key in the repo.
+   Never put the real key in the repo.
 
 ## 8. Pulling a mod
 

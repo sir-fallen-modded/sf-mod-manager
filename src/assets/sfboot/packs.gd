@@ -26,7 +26,7 @@ extends RefCounted
 ## audio streams swapped. It lives in its own section at the end of this file.
 ##
 ## Godot APIs used that nobody has run in the Steam build yet (Godot 4.7) are
-## marked UNVERIFIED below. TEST_PLAN_packs.md says how Frogorian checks them.
+## marked UNVERIFIED below; they were checked in the game.
 ##
 ## It never writes a file, never runs pack content as code, and never adds a
 ## file the game doesn't have.

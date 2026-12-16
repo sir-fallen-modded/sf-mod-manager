@@ -7,10 +7,9 @@ propose a change, review, commit style, and how to test in the game safely.
 
 What's special here:
 
-- **Build the `next` edition** (the default). It has its own folders
-  (`SirFallenModsNext`, `SirFallenModdedNext`), a local server and no updater,
-  so it can't touch a released manager. Never build the live edition unless
-  you are making a release.
+- **Work with a copy built from source** (`npm run tauri dev`). It keeps its
+  own folders and has no updater, so it can't touch an installed manager.
+  Release builds are made by Frogorian (`scripts/release.ps1`).
 - **Logic goes in `src/core`**, with unit tests in `tests/` (they use the fake
   host in `tests/fakehost.ts`). The Rust side stays plain I/O.
 - **Keep the write guard** (`check_write` in `src-tauri/src/lib.rs`).

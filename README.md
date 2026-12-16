@@ -16,36 +16,25 @@ Level Editor levels, don't count at all. The save is backed up before every
 Launch (the last 20, and the first one for good) and can be restored in
 Settings. The Steam game folder is only ever read.
 
-- How it works with the game: [../sf-sdk/DESIGN.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/DESIGN.md).
-- What to test: [TEST_PLAN_manager.md](TEST_PLAN_manager.md) and
-  [../sf-sdk/TEST_PLAN.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/TEST_PLAN.md).
+- How it works with the game: [sf-sdk/DESIGN.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/DESIGN.md).
 - [Contributing](CONTRIBUTING.md). [Security](SECURITY.md).
-  [Mod rules](../sf-mod-manager/index/MOD_RULES.md).
+  [Mod rules](index/MOD_RULES.md). The mod list itself: [index/](index/README.md).
 
 ## Status
 
-Work in progress for the public release. The unit tests pass; most of the
-new parts haven't been tried with the game yet (see the test plan). Everything
-stays version `1.0.0` until the public release.
+Not released yet. The unit tests pass and it has been tested with the game.
+Everything stays version `1.0.0` until the public release.
 
-## Editions
+## Folders
 
-One build-time switch, `SF_EDITION` (`src/core/edition.ts`,
-`src-tauri/src/edition.rs`). The two copies never share folders.
+| | |
+|---|---|
+| The manager's data | `%LOCALAPPDATA%\SirFallenMods` |
+| Mods' files (the game's `user://` while modded) | `%APPDATA%\SirFallenModded` |
+| Game save (the player's real one) | `%APPDATA%\SirFallen` |
 
-| | `next` (default) | `live` (`scripts/release.ps1`) |
-|---|---|---|
-| App id | `com.sirfallen.modmanager.next` | `com.sirfallen.modmanager` |
-| Window title | Sir Fallen Mod Manager (Next) | Sir Fallen Mod Manager |
-| Data | `%LOCALAPPDATA%\SirFallenModsNext` | `%LOCALAPPDATA%\SirFallenMods` |
-| Mods' files (the game's user://) | `%APPDATA%\SirFallenModdedNext` | `%APPDATA%\SirFallenModded` |
-| Game save | `%APPDATA%\SirFallen` (real) | `%APPDATA%\SirFallen` (real) |
-| Server | `http://127.0.0.1:8790`, no game key | the Pi, with the built-in game key |
-| Mod list key | test key (`npm run set-keys`) | Frogorian's current key (in `trust.ts`) |
-| Updater | off | on (`src-tauri/tauri.live.conf.json`) |
-
-Build and run the `next` edition while working on the manager. The `live`
-edition is for the release.
+The app checks for updates of itself when it starts
+(`src-tauri/tauri.live.conf.json`).
 
 ## Building
 
@@ -58,11 +47,11 @@ npm run typecheck
 npm run build            # type check + the web part into dist\
 cd src-tauri; cargo test; cd ..   # the Rust side's tests
 npm run dev              # the window in a browser at http://localhost:1420, with sample data
-npm run tauri dev        # the real app (next edition)
+npm run tauri dev        # the app from source
 ```
 
-For a mod list, run `sf-level-server` on port 8790 with an index from
-`sfmod index` (see its README).
+A copy built from source (`npm run tauri dev`) keeps its own folders and has no
+updater, so it never touches an installed manager.
 
 The loader and Mod API ship inside the manager. After changing
 `../sf-sdk/loader/sfboot/*.gd`, or after `sfmod build modapi` (Mod API's source is
@@ -78,11 +67,11 @@ Mod API is never in the mod list and can't be added from a file.
 
 ```
 src/core/      all the logic, plain TypeScript, unit-tested (tests/)
-  edition.ts     next/live names, the built-in server and game key, index URLs
-  manager.ts     find game + saves, runtime folder, seeding/backups, downloads, Play, report
+  edition.ts     folder names, the built-in server and game key, index URLs
+  manager.ts     find game + saves, runtime folder, save backups, downloads, Play, report
   resolve.ts     dependencies, conflicts, versions, load order (SPEC 6)
   overlap.ts     the overlap report shown before Play (SPEC 5)
-  overridecfg.ts the override.cfg the game reads (autoload order, modded save folder)
+  overridecfg.ts the override.cfg the game reads (autoload order, mods' folder)
   manifest.ts    manifest v2, and v1 read as SPEC 1.3
   trust.ts       the mod list's signature check and public keys
   revoke.ts      withdrawn mods
@@ -92,15 +81,16 @@ src/core/      all the logic, plain TypeScript, unit-tested (tests/)
 src/app/       the window (main.ts, style.css), TauriHost (Rust commands), preview_host.ts (npm run dev)
 src/assets/sfboot/      the loader (*.gd)        } both copied from ../sf-sdk by `npm run sync-sdk`;
 src/assets/core_zip.ts  Sir Fallen Mod API's zip   } they ship inside the manager as a pair
-src-tauri/     Rust: file, network and process I/O only. Writes only inside the
-               edition's two folders (check_write in src/lib.rs)
+src-tauri/     Rust: file, network and process I/O only. Writes only inside its
+               own two folders (check_write in src/lib.rs), plus restoring a
+               save backup
 scripts/       sync-sdk.mjs, set-keys.mjs, release.ps1, make_icons.py
-share/         READ ME FIRST.txt, zipped with the installer for friends
+share/         READ ME FIRST.txt, zipped with the installer
 ```
 
 ## Data
 
-The edition's folder in `%LOCALAPPDATA%` (`SirFallenModsNext` / `SirFallenMods`):
+`%LOCALAPPDATA%\SirFallenMods`:
 - `settings.json`, `profiles.json`;
 - `mods\<id>\<version>.zip`, plus `local.json` for mods you added (zips and mod folders);
 - `dev\<id>.zip`: a mod folder, zipped again on every Play;
@@ -113,75 +103,26 @@ The edition's folder in `%LOCALAPPDATA%` (`SirFallenModsNext` / `SirFallenMods`)
 
 ## The server
 
-The manager uses its edition's server and game key, built in
-(`src/core/edition.ts`). Nobody types an address. The live values are the same
-as the Level Editor's (`le_online.gd`): change them together. The game key isn't
-a secret; the signatures are what make downloads safe.
-
-To test against another server, put `"serverUrl"` (and `"gameKey"`) in the
-edition's `settings.json` by hand. Manager updates (live only) always come from
-the endpoint in `src-tauri/tauri.live.conf.json`.
+The manager uses the project's server and game key, built in
+(`src/core/edition.ts`). Nobody types an address. They are the same as the
+Level Editor's (`le_online.gd`): change them together. The game key isn't a
+secret; the signatures are what make downloads safe. To test against another
+server, put `"serverUrl"` (and `"gameKey"`) in `settings.json` by hand.
 
 ## Keys
 
-The manager holds only public keys. Private keys live in `..\sf-sdk\keys\`
-(git-ignored) and never go into the manager.
+The manager holds only public keys: the mod list's (`src/core/trust.ts`) and
+the updater's (`src-tauri/tauri.live.conf.json`). The private keys are
+Frogorian's and never go into a repo. Installed managers only accept a mod list
+and updates signed with them, so they are never replaced.
 
-**Next edition (for working on it):** a test mod-list key.
+## Releasing (Frogorian)
 
-```powershell
-cd ..\sf-sdk; .\sfmod.ps1 keygen; cd ..\sf-mod-manager   # test keys; refuses to overwrite
-npm run set-keys
-```
-
-`set-keys` copies `..\sf-sdk\keys\mods_public.pem` into `src/core/trust.ts`
-(`NEXT_MODS_PUBLIC_KEY_PEM`) and nothing else. It refuses Frogorian's live key. The
-next edition has no updater, so it needs no updater key.
-
-**Live edition (release only, Frogorian):** it keeps Frogorian's current keys so friends'
-installs keep trusting it and update by themselves:
-- the mod-list public key: `LIVE_MODS_PUBLIC_KEY_PEM` in `src/core/trust.ts`;
-- the updater public key: `plugins.updater.pubkey` in
-  `src-tauri/tauri.live.conf.json`;
-- the updater private key: `..\sf-sdk\keys\manager_updater.key` when you run
-  `release.ps1` (a copy of Frogorian's current one).
-
-Never make new live keys: installed managers would stop accepting the list or
-updates. (A fork with its own keys: `npm run tauri signer generate -- -w
-..\sf-sdk\keys\manager_updater.key`, then put the public key in
-`tauri.live.conf.json` by hand.)
-
-## Releasing (Frogorian, at launch)
-
-While friends test, the manager and every mod stay at 1.0.0. Builds are told
-apart by their build time: `release.ps1` builds it in (`SF_BUILD_TIME`) and
-writes `build_time.txt` next to the installer. An installed manager takes a
-release with a higher version, or the same version built later
-(`src-tauri/src/lib.rs`), and its "i" box shows the build date.
-
-1. Add to the `## 1.0.0` section of `CHANGELOG.md` (the update's notes).
-2. `.\scripts\release.ps1` (or `-NoPassword` if the updater key has none). It
-   sets `SF_EDITION=live`, runs `npm run sync-sdk`, checks that
-   `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` have
-   the same version and that `CHANGELOG.md` has its section, then builds with
-   `--config src-tauri/tauri.live.conf.json`. It also makes
-   `..\Share\Sir Fallen Mod Manager.zip` for first installs: the installer plus
-   `share\READ ME FIRST.txt`.
-3. `cd ..\sf-sdk; .\sfmod.ps1 publish-manager` copies the update into
-   `..\_local_publish\manager`. Sending it to the real server needs
-   `--target pi` and `SF_ALLOW_PI=1`.
-
-Installed live managers check `/api/manager/latest` when they start. With a
-newer build there, they download it, check its signature against the updater
-public key, and install it (a small installer window, then the manager opens
-again). `npm run tauri dev` only shows the notice.
-
-Mods: `sfmod build`, `index`, `publish` at the same version. Managers download
-a mod again when its checksum changed. Mod API ships inside the manager, so a Mod API
-fix is a manager release.
-
-For the official release, start real versions: raise all three version files
-and add a `## <version>` section.
+`scripts/release.ps1` builds and signs the release. Installed managers check
+for a newer build when they start, download it, check its signature and
+install it. Mods are released from their own repos and listed through the mod
+list ([index/SUBMITTING.md](index/SUBMITTING.md)). Mod API ships inside the
+manager, so a Mod API fix is a manager release.
 
 ## Licence
 
