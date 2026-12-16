@@ -12,7 +12,7 @@ const PEM = publicKey.export({ type: "spki", format: "pem" }).toString();
 const SERVER = "http://127.0.0.1:8790";
 const V2 = SERVER + "/api/mods/index-v2";
 const V1 = SERVER + "/api/mods/index";
-const HOME = "C:\\Users\\t\\AppData\\Local\\SirFallenModsNext";
+const HOME = "C:\\Users\\t\\AppData\\Local\\SirFallenModManagerNext";
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
 function signed(idx: unknown) {

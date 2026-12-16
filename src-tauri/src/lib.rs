@@ -4,11 +4,13 @@
 //! One rule is enforced here as well, whatever the UI asks for: the manager only
 //! ever WRITES inside its own folder in %LOCALAPPDATA% (runtime copies, mods,
 //! save backups) and the mods' data folder in %APPDATA%. Their names come from
-//! the edition (edition.rs): SirFallenModsNext / SirFallenModdedNext in the next
-//! edition, SirFallenMods / SirFallenModded in the live one. The Steam game
+//! the edition (edition.rs): SirFallenModManagerNext / SirFallenModsNext in the next
+//! edition, SirFallenModManager / SirFallenMods in the live one. The Steam game
 //! folder is read-only to it. The player's real save (%APPDATA%\SirFallen),
 //! which modded play uses, is read-only too, except for one command:
 //! restore_save puts one of the manager's own backups back, and nothing else.
+//! move_old_folders renames the two folders' old names (before 2026-12-16) to
+//! the new ones, once; it works out both paths itself.
 
 mod edition;
 
@@ -472,6 +474,44 @@ fn touch_tree(path: &Path) -> Res<()> {
     Ok(())
 }
 
+/// One old folder -> its new name, if the old one is there and the new one
+/// isn't. Returns a line for the page: "moved", "both" or "failed".
+fn move_old(root: &str, old: &str, new: &str) -> Option<String> {
+    let from = PathBuf::from(format!("{}\\{}", root, old));
+    let to = PathBuf::from(format!("{}\\{}", root, new));
+    if !from.is_dir() || fs::symlink_metadata(&from).map(|m| m.file_type().is_symlink()).unwrap_or(true) {
+        return None;
+    }
+    if to.exists() {
+        return Some(format!("both\t{}\t{}", from.display(), to.display()));
+    }
+    match fs::rename(&from, &to) {
+        Ok(()) => Some(format!("moved\t{}\t{}", from.display(), to.display())),
+        Err(e) => Some(format!("failed\t{}\t{}\t{}", from.display(), to.display(), e)),
+    }
+}
+
+/// Renames the edition's two folders from their old names (before
+/// 2026-12-16): %LOCALAPPDATA%\<old home> and %APPDATA%\<old mods' folder>.
+/// Only these two, with paths worked out here; never while the game runs.
+#[tauri::command]
+fn move_old_folders() -> Res<Vec<String>> {
+    if edition::old_home_dir_name() == edition::home_dir_name() || edition::old_modded_dir_name() == edition::modded_dir_name() {
+        return Ok(vec![]);
+    }
+    if is_process_running("sir_fallen.exe".into()) {
+        return Err("Close Sir Fallen first.".into());
+    }
+    let mut out = Vec::new();
+    if let Ok(l) = std::env::var("LOCALAPPDATA") {
+        out.extend(move_old(&l, edition::old_home_dir_name(), edition::home_dir_name()));
+    }
+    if let Ok(a) = std::env::var("APPDATA") {
+        out.extend(move_old(&a, edition::old_modded_dir_name(), edition::modded_dir_name()));
+    }
+    Ok(out)
+}
+
 /// Puts one of the manager's save backups back into the real save
 /// (%APPDATA%\SirFallen): each account folder in it replaces the save's, then
 /// custom_player_texture\ and settings.cfg, all with the current time (so Steam
@@ -608,6 +648,7 @@ pub fn run() {
             copy_dir,
             remove_dir,
             restore_save,
+            move_old_folders,
             remove_file,
             sha256_file,
             http_get_text,
@@ -716,7 +757,7 @@ mod tests {
         assert!(!backup_dir_ok(&format!("{}\\a\\b", root)));
         assert!(!backup_dir_ok(&format!("{}\\..\\x", root)));
         assert!(!backup_dir_ok("C:\\Users\\t\\AppData\\Roaming\\SirFallen\\7656"));
-        assert!(!backup_dir_ok("C:\\Users\\t\\AppData\\Local\\SirFallenMods\\save_backups\\x") || edition::is_live());
+        assert!(!backup_dir_ok("C:\\Users\\t\\AppData\\Local\\SirFallenModManager\\save_backups\\x") || edition::is_live());
         assert!(save_part("76561190000000000", true));
         assert!(save_part("custom_player_texture", true));
         assert!(save_part("settings.cfg", false));
@@ -736,13 +777,13 @@ mod tests {
             return;
         }
         assert_eq!(edition::EDITION, "next");
-        assert_eq!(edition::home_dir_name(), "SirFallenModsNext");
-        assert_eq!(edition::modded_dir_name(), "SirFallenModdedNext");
+        assert_eq!(edition::home_dir_name(), "SirFallenModManagerNext");
+        assert_eq!(edition::modded_dir_name(), "SirFallenModsNext");
         std::env::set_var("LOCALAPPDATA", "C:\\Users\\t\\AppData\\Local");
         std::env::set_var("APPDATA", "C:\\Users\\t\\AppData\\Roaming");
-        assert!(check_write("C:\\Users\\t\\AppData\\Local\\SirFallenMods\\settings.json").is_err());
-        assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallenModded\\7656\\game_save_data.dat").is_err());
-        assert!(check_write("C:\\Users\\t\\AppData\\Local\\SirFallenModsNext\\settings.json").is_ok());
-        assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallenModdedNext\\7656\\x.dat").is_ok());
+        assert!(check_write("C:\\Users\\t\\AppData\\Local\\SirFallenModManager\\settings.json").is_err());
+        assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallenMods\\7656\\game_save_data.dat").is_err());
+        assert!(check_write("C:\\Users\\t\\AppData\\Local\\SirFallenModManagerNext\\settings.json").is_ok());
+        assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallenModsNext\\7656\\x.dat").is_ok());
     }
 }

@@ -1,6 +1,7 @@
 // In-memory Host for tests. Paths are case-insensitive like Windows.
 import { createHash } from "node:crypto";
 import type { DirEntry, Host, HttpResult } from "../src/core/host.ts";
+import { EDITION } from "../src/core/edition.ts";
 
 const norm = (p: string) => p.replace(/\//g, "\\").replace(/\\+$/, "").toLowerCase();
 
@@ -129,11 +130,35 @@ export class FakeHost implements Host {
     this.put(dest, b);
     return { status: 200, sha256: createHash("sha256").update(b).digest("hex"), size: b.length };
   }
+  /** The Rust rules (move_old_folders): only the edition's two old names, never over a new folder. */
+  async moveOldFolders() {
+    if (this.running) throw new Error("Close Sir Fallen first.");
+    const out: string[] = [];
+    for (const [root, oldName, newName] of [
+      [this.envs.LOCALAPPDATA, EDITION.oldHomeDir, EDITION.homeDir],
+      [this.envs.APPDATA, EDITION.oldModdedDir, EDITION.moddedDir],
+    ]) {
+      const from = `${root}\\${oldName}`;
+      const to = `${root}\\${newName}`;
+      if (!this.dirs.has(norm(from))) continue;
+      if (await this.exists(to)) {
+        out.push(`both\t${from}\t${to}`);
+        continue;
+      }
+      const f = norm(from);
+      const t = norm(to);
+      const move = (k: string) => (k === f ? t : k.startsWith(f + "\\") ? t + k.slice(f.length) : k);
+      this.files = new Map([...this.files].map(([k, v]) => [move(k), move(k) === k ? v : { ...v, path: to + v.path.slice(from.length) }]));
+      this.dirs = new Set([...this.dirs].map(move));
+      out.push(`moved\t${from}\t${to}`);
+    }
+    return out;
+  }
   /** The Rust rules: only <home>\save_backups\<name>, only the save's own parts. */
   async restoreSave(backupDir: string) {
     const b = norm(backupDir);
     const m = /^(.*)\\save_backups\\[^\\]+$/.exec(b);
-    if (!m || b.includes("..") || !m[1].endsWith("\\sirfallenmodsnext")) throw new Error("not one of the manager's save backups: " + backupDir);
+    if (!m || b.includes("..") || !m[1].endsWith("\\" + EDITION.homeDir.toLowerCase())) throw new Error("not one of the manager's save backups: " + backupDir);
     const save = (this.envs.APPDATA ?? "") + "\\SirFallen";
     let n = 0;
     for (const e of await this.listDir(backupDir)) {

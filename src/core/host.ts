@@ -37,6 +37,12 @@ export interface Host {
    * write the manager may make in the real save. Returns files copied.
    */
   restoreSave(backupDir: string): Promise<number>;
+  /**
+   * Renames the edition's two folders from their old names (oldHomeDir in
+   * %LOCALAPPDATA%, oldModdedDir in %APPDATA%) when the new one isn't there.
+   * Lines: "moved\t<from>\t<to>", "both\t<old>\t<new>", "failed\t<from>\t<to>\t<error>".
+   */
+  moveOldFolders(): Promise<string[]>;
   removeFile(path: string): Promise<void>;
   sha256File(path: string): Promise<string>;
   httpGetText(url: string, headers: Record<string, string>): Promise<HttpResult>;

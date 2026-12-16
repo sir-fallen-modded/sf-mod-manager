@@ -143,6 +143,7 @@ async function useLocalCopy(lm: LocalMod) {
 }
 
 async function loadAll() {
+  if (!preview) S.notices.push(...(await mgr.moveOldFolders()));
   APP_VERSION = await getVersion().catch(() => (preview ? "preview" : "?"));
   BUILD_TIME = preview ? 0 : await invoke<number>("build_info").catch(() => 0);
   S.settings = await mgr.settings();

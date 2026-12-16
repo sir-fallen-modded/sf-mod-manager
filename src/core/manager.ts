@@ -166,6 +166,33 @@ export class Manager {
     return this.host.env("APPDATA");
   }
 
+  /**
+   * The folders' old names (before 2026-12-16) -> the new ones, once, at
+   * start. Returns notices for the player (none when nothing needed moving).
+   */
+  async moveOldFolders(): Promise<string[]> {
+    let lines: string[];
+    try {
+      lines = await this.host.moveOldFolders();
+    } catch (e) {
+      return [`The manager's folders have new names, but they couldn't be renamed yet: ${e instanceof Error ? e.message : e} Then restart the manager.`];
+    }
+    const out: string[] = [];
+    for (const l of lines) {
+      const [what, a, b, error] = l.split("\t");
+      if (what === "both") out.push(`${a} is still there next to ${b}, which the manager uses now. Copy anything you still need (levels, TAS movies) from the old folder, then delete it.`);
+      if (what === "failed") out.push(`Couldn't rename ${a} to ${b} (${error}). Close anything that has files open in it, then restart the manager.`);
+    }
+    return out;
+  }
+
+  /** A path inside the manager's folder under its old name -> the same path under the new one. */
+  private async fromOldHome(p: string): Promise<string> {
+    const old = join(await this.host.env("LOCALAPPDATA"), this.edition.oldHomeDir);
+    if (!p || old.toLowerCase() === (await this.home()).toLowerCase()) return p;
+    return p.toLowerCase().startsWith(old.toLowerCase() + "\\") ? join(await this.home(), p.slice(old.length + 1)) : p;
+  }
+
   private async readJson<T>(path: string, fallback: T): Promise<T> {
     if (!(await this.host.exists(path))) return fallback;
     try {
@@ -686,7 +713,7 @@ export class Manager {
         type: l.type === "pack" || l.type === "code" ? l.type : type,
         kind: l.kind === "dev" ? "dev" : "zip", // old entries (no kind) are zips
         sha256: l.sha256 ?? "",
-        zipPath: l.zipPath ?? "",
+        zipPath: await this.fromOldHome(l.zipPath ?? ""),
         devPath: l.devPath ?? null,
         manifest: l.manifest,
         added: l.added ?? "",
@@ -930,6 +957,15 @@ export class Manager {
     if ("errors" in prep) return prep;
     const { resolved, game, buildId, notes } = prep;
     if (await this.host.isProcessRunning(GAME_EXE)) return { errors: ["Sir Fallen is already running. Close it first."] };
+    // Levels, TAS movies and the level-server login are still under the old
+    // name: the game would start with an empty mods' folder. Try once more.
+    const ad = await this.appData();
+    const oldMods = join(ad, this.edition.oldModdedDir);
+    if ((await this.host.exists(oldMods)) && !(await this.host.exists(join(ad, this.edition.moddedDir)))) {
+      const why = (await this.moveOldFolders()).join(" ");
+      if (await this.host.exists(oldMods) && !(await this.host.exists(join(ad, this.edition.moddedDir))))
+        return { errors: [`Your mods' folder (${oldMods}) has to be renamed to ${this.edition.moddedDir} first. ${why}`.trim()] };
+    }
 
     // Launch file v2 (SPEC 9.5): code mods in load order, then packs, highest priority first.
     onStep("Checking mods");
@@ -982,7 +1018,8 @@ export class Manager {
   async lastReport(): Promise<{ report: BootReport | null; runtime: string; buildId: string; planned: string[] }> {
     const last = await this.readJson<{ runtime?: string; game_build?: string; planned_autoloads?: string[] }>(join(await this.home(), "last_launch.json"), {});
     if (!last.runtime) return { report: null, runtime: "", buildId: "", planned: [] };
-    const report = await this.readJson<BootReport | null>(join(last.runtime, "sf_report.json"), null);
-    return { report, runtime: last.runtime, buildId: last.game_build ?? "", planned: last.planned_autoloads ?? [] };
+    const runtime = await this.fromOldHome(last.runtime);
+    const report = await this.readJson<BootReport | null>(join(runtime, "sf_report.json"), null);
+    return { report, runtime, buildId: last.game_build ?? "", planned: last.planned_autoloads ?? [] };
   }
 }

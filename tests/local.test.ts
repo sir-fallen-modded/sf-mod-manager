@@ -9,7 +9,7 @@ import { writeZip, crc32 } from "../src/core/zipwrite.ts";
 import { listZip, readZipEntry, zipManifest } from "../src/core/zipread.ts";
 import { isOsJunk, skipDevFile, zipDevFolder } from "../src/core/devzip.ts";
 
-const HOME = "C:\\Users\\t\\AppData\\Local\\SirFallenModsNext";
+const HOME = "C:\\Users\\t\\AppData\\Local\\SirFallenModManagerNext";
 const DL = "C:\\Users\\t\\Downloads";
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 

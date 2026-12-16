@@ -6,8 +6,8 @@ extends Node
 ## before any of the game's own. In _init, before any game script has run, it:
 ##
 ##   1. reads the launch file (a plain file read), then checks the game is using
-##      the mods' data folder that file names as user:// (SirFallenModded, or
-##      SirFallenModdedNext for the workspace build) and that no game autoload
+##      the mods' data folder that file names as user:// (SirFallenMods, or
+##      SirFallenModsNext for the workspace build) and that no game autoload
 ##      has started yet. Otherwise it stops the game before anything can touch a
 ##      save or Steam. The game's own save is the real one (%APPDATA%\SirFallen)
 ##      when the launch file says "game_save": "SirFallen" (Mod API's
@@ -43,9 +43,10 @@ extends Node
 
 const LOADER_VERSION := "1.0.0"
 const REPORT_FORMAT := 2
-## The modded save folders a launch may use (SPEC 12): live, and the workspace build.
-## SirFallenModdedAgent: the save agents test with (sfmod devprep, never the manager).
-const USER_DIRS := ["SirFallenModded", "SirFallenModdedNext", "SirFallenModdedAgent"]
+## The mods' data folders a launch may use (SPEC 12): live, and the workspace build.
+## SirFallenModdedAgent: the folder agents test with (sfmod devprep, never the manager).
+## SirFallenModded: the same folder under its old name, for a format-1 launch file.
+const USER_DIRS := ["SirFallenMods", "SirFallenModsNext", "SirFallenModdedAgent", "SirFallenModded"]
 ## What a format-1 launch file (the friends-test manager) means.
 const V1_USER_DIR := "SirFallenModded"
 const STEAM_SCRIPT := "res://singletons/steam.gd"

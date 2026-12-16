@@ -17,17 +17,35 @@ pub fn is_live() -> bool {
 /// The manager's own folder in %LOCALAPPDATA%.
 pub fn home_dir_name() -> &'static str {
     if is_live() {
+        "SirFallenModManager"
+    } else {
+        "SirFallenModManagerNext"
+    }
+}
+
+/// The two folders' names before 2026-12-16 (in %LOCALAPPDATA% and %APPDATA%):
+/// move_old_folders renames them to the new ones once.
+pub fn old_home_dir_name() -> &'static str {
+    if is_live() {
         "SirFallenMods"
     } else {
         "SirFallenModsNext"
     }
 }
 
-/// The modded save in %APPDATA% (override.cfg's custom_user_dir_name).
-pub fn modded_dir_name() -> &'static str {
+pub fn old_modded_dir_name() -> &'static str {
     if is_live() {
         "SirFallenModded"
     } else {
         "SirFallenModdedNext"
+    }
+}
+
+/// The mods' data folder in %APPDATA% (override.cfg's custom_user_dir_name).
+pub fn modded_dir_name() -> &'static str {
+    if is_live() {
+        "SirFallenMods"
+    } else {
+        "SirFallenModsNext"
     }
 }

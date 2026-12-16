@@ -25,6 +25,13 @@ export interface Edition {
    * save stays the player's real one (%APPDATA%\SirFallen, STEAM_SAVE_DIR).
    */
   moddedDir: string;
+  /**
+   * The two folders' names before 2026-12-16 (the manager's folder was
+   * SirFallenMods, the mods' data folder SirFallenModded). The manager moves
+   * them to the new names once, at start (move_old_folders in lib.rs).
+   */
+  oldHomeDir: string;
+  oldModdedDir: string;
   /** The level server (mods, blobs, levels). */
   server: string;
   /** X-Game-Key for that server ("" = send none). Only ever sent to its host. */
@@ -47,8 +54,10 @@ const EDITIONS: Record<EditionName, Edition> = {
     name: "next",
     identifier: "com.sirfallen.modmanager.next",
     productName: "Sir Fallen Mod Manager (Next)",
-    homeDir: "SirFallenModsNext",
-    moddedDir: "SirFallenModdedNext",
+    homeDir: "SirFallenModManagerNext",
+    moddedDir: "SirFallenModsNext",
+    oldHomeDir: "SirFallenModsNext",
+    oldModdedDir: "SirFallenModdedNext",
     server: NEXT_SERVER,
     gameKey: "",
     indexUrls: [NEXT_SERVER + "/api/mods/index-v2"],
@@ -58,8 +67,10 @@ const EDITIONS: Record<EditionName, Edition> = {
     name: "live",
     identifier: "com.sirfallen.modmanager",
     productName: "Sir Fallen Mod Manager",
-    homeDir: "SirFallenMods",
-    moddedDir: "SirFallenModded",
+    homeDir: "SirFallenModManager",
+    moddedDir: "SirFallenMods",
+    oldHomeDir: "SirFallenMods",
+    oldModdedDir: "SirFallenModded",
     server: LIVE_SERVER,
     gameKey: LIVE_GAME_KEY,
     // TODO(launch): add the static backup copy (e.g. GitHub Pages) here (LAUNCH_PLAN.md).

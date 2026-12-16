@@ -121,8 +121,8 @@ describe("overrideCfg", () => {
   });
   it("nulls every game autoload before re-adding, and sets the modded user dir", () => {
     const cfg = overrideCfg({ profile: 'My "fun" one', mods });
-    expect(cfg).toContain('config/custom_user_dir_name="SirFallenModdedNext"');
-    expect(overrideCfg({ profile: "p", mods, userDir: "SirFallenModded" })).toContain('config/custom_user_dir_name="SirFallenModded"');
+    expect(cfg).toContain('config/custom_user_dir_name="SirFallenModsNext"');
+    expect(overrideCfg({ profile: "p", mods, userDir: "SirFallenMods" })).toContain('config/custom_user_dir_name="SirFallenMods"');
     const firstNull = cfg.indexOf("Utils=null");
     const boot = cfg.indexOf('SFBoot="*res://sfboot/boot.gd"');
     const reAdd = cfg.indexOf('Utils="*res://sfmods/modapi/ext/singletons/utils.gd"');
@@ -227,14 +227,14 @@ describe("edition", () => {
     expect(EDITION.name).toBe("next");
     expect(EDITION).toMatchObject({
       identifier: "com.sirfallen.modmanager.next",
-      homeDir: "SirFallenModsNext",
-      moddedDir: "SirFallenModdedNext",
+      homeDir: "SirFallenModManagerNext",
+      moddedDir: "SirFallenModsNext",
       server: "http://127.0.0.1:8790",
       gameKey: "",
       indexUrls: ["http://127.0.0.1:8790/api/mods/index-v2"],
       updater: false,
     });
-    expect(editionFor("live")).toMatchObject({ identifier: "com.sirfallen.modmanager", homeDir: "SirFallenMods", moddedDir: "SirFallenModded", updater: true });
+    expect(editionFor("live")).toMatchObject({ identifier: "com.sirfallen.modmanager", homeDir: "SirFallenModManager", moddedDir: "SirFallenMods", updater: true });
     expect(() => editionFor("beta")).toThrow();
   });
   it("is the only file in src/ that names a data folder", () => {

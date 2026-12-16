@@ -29,9 +29,13 @@ Everything stays version `1.0.0` until the public release.
 
 | | |
 |---|---|
-| The manager's data | `%LOCALAPPDATA%\SirFallenMods` |
-| Mods' files (the game's `user://` while modded) | `%APPDATA%\SirFallenModded` |
+| The manager's data | `%LOCALAPPDATA%\SirFallenModManager` |
+| Mods' files (the game's `user://` while modded) | `%APPDATA%\SirFallenMods` |
 | Game save (the player's real one) | `%APPDATA%\SirFallen` |
+
+Until 2026-12-16 the first two were `SirFallenMods` and `SirFallenModded`. The
+manager renames them once, when it starts (not while the game runs, and never
+over a folder that already has the new name).
 
 The app checks for updates of itself when it starts
 (`src-tauri/tauri.live.conf.json`).
@@ -90,7 +94,7 @@ share/         READ ME FIRST.txt, zipped with the installer
 
 ## Data
 
-`%LOCALAPPDATA%\SirFallenMods`:
+`%LOCALAPPDATA%\SirFallenModManager`:
 - `settings.json`, `profiles.json`;
 - `mods\<id>\<version>.zip`, plus `local.json` for mods you added (zips and mod folders);
 - `dev\<id>.zip`: a mod folder, zipped again on every Play;

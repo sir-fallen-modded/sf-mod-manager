@@ -195,7 +195,7 @@ describe("override.cfg autoload plan (SPEC 6.4)", () => {
     expect(autoloadPlan({ profile: "p", mods: [core, tas, late] }).find((a) => a.name === "TASManager")!.path).toBe("res://addons/tas/src/tas_manager.gd");
   });
   it("writes the edition's user dir", () => {
-    expect(overrideCfg({ profile: "p", mods: [core] })).toContain('config/custom_user_dir_name="SirFallenModdedNext"');
+    expect(overrideCfg({ profile: "p", mods: [core] })).toContain('config/custom_user_dir_name="SirFallenModsNext"');
   });
 });
 

@@ -9,8 +9,8 @@ import type { ModIndex } from "../src/core/types.ts";
 const STEAM = "C:\\Steam";
 const GAME = "D:\\SteamLibrary\\steamapps\\common\\SirFallen";
 const ROAM = "C:\\Users\\t\\AppData\\Roaming";
-const HOME = "C:\\Users\\t\\AppData\\Local\\SirFallenModsNext";
-const MODDED = `${ROAM}\\SirFallenModdedNext`;
+const HOME = "C:\\Users\\t\\AppData\\Local\\SirFallenModManagerNext";
+const MODDED = `${ROAM}\\SirFallenModsNext`;
 
 function world(): FakeHost {
   const h = new FakeHost();
@@ -43,6 +43,44 @@ const CORE_ZIP = makeZip({
 });
 
 describe("Manager", () => {
+  it("moves the folders from their old names once, and fixes the mods' saved paths", async () => {
+    const h = world();
+    const OLD_HOME = "C:\\Users\\t\\AppData\\Local\\SirFallenModsNext";
+    h.put(`${OLD_HOME}\\mods\\local.json`, JSON.stringify([{ id: "a", version: "1.0.0", kind: "zip", sha256: "x", zipPath: `${OLD_HOME}\\mods\\a\\1.0.0-local.zip`, manifest: man("a", "1.0.0") }]));
+    h.put(`${OLD_HOME}\\mods\\a\\1.0.0-local.zip`, "ZIP");
+    h.put(`${ROAM}\\SirFallenModdedNext\\levels\\mine.tscn`, "LEVEL");
+    const m = new Manager(h, "BOOT");
+    expect(await m.moveOldFolders()).toEqual([]);
+    expect(h.text(`${HOME}\\mods\\a\\1.0.0-local.zip`)).toBe("ZIP");
+    expect(h.text(`${MODDED}\\levels\\mine.tscn`)).toBe("LEVEL");
+    expect(await h.exists(OLD_HOME)).toBe(false);
+    expect(await h.exists(`${ROAM}\\SirFallenModdedNext`)).toBe(false);
+    expect((await m.localMods())[0].zipPath).toBe(`${HOME}\\mods\\a\\1.0.0-local.zip`);
+    // the friends' build's folders (the live names) are never touched
+    expect(h.writes.some((w) => /\\SirFallenMods\\|\\SirFallenModded\\/i.test(w))).toBe(false);
+    // second start: nothing left to move
+    expect(await m.moveOldFolders()).toEqual([]);
+  });
+
+  it("leaves an old folder next to a new one, and says so", async () => {
+    const h = world();
+    h.put(`${ROAM}\\SirFallenModdedNext\\levels\\old.tscn`, "OLD");
+    h.put(`${MODDED}\\levels\\new.tscn`, "NEW");
+    const notes = await new Manager(h, "BOOT").moveOldFolders();
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toMatch(/SirFallenModdedNext is still there next to .*SirFallenModsNext/);
+    expect(h.text(`${ROAM}\\SirFallenModdedNext\\levels\\old.tscn`)).toBe("OLD");
+    expect(h.text(`${MODDED}\\levels\\new.tscn`)).toBe("NEW");
+  });
+
+  it("won't rename while the game runs", async () => {
+    const h = world();
+    h.put(`${ROAM}\\SirFallenModdedNext\\levels\\old.tscn`, "OLD");
+    h.running = true;
+    expect((await new Manager(h, "BOOT").moveOldFolders())[0]).toMatch(/couldn't be renamed yet: Close Sir Fallen first/);
+    expect(h.text(`${ROAM}\\SirFallenModdedNext\\levels\\old.tscn`)).toBe("OLD");
+  });
+
   it("finds the game in a second Steam library", async () => {
     const m = new Manager(world(), "BOOT");
     expect(await m.detectGame()).toEqual({ steamPath: STEAM, gameDir: GAME, exe: `${GAME}\\sir_fallen.exe`, buildId: "25522898" });
@@ -183,9 +221,9 @@ describe("Manager", () => {
     expect(cfg.indexOf("ModAPI=")).toBeLessThan(cfg.indexOf('Utils="*'));
     const launch = JSON.parse(h.text(`${rt}\\sf_launch.json`));
     expect(launch.mods.map((x: { id: string }) => x.id)).toEqual(["modapi", "tas"]);
-    expect(launch).toMatchObject({ format: 2, edition: "next", user_dir: "SirFallenModdedNext", game_save: "SirFallen", steam_progress: true, server: "http://pi:8790" });
+    expect(launch).toMatchObject({ format: 2, edition: "next", user_dir: "SirFallenModsNext", game_save: "SirFallen", steam_progress: true, server: "http://pi:8790" });
     expect(launch.mods.map((x: { type: string; source: string }) => [x.type, x.source])).toEqual([["code", "builtin"], ["code", "index"]]);
-    expect(cfg).toContain('config/custom_user_dir_name="SirFallenModdedNext"');
+    expect(cfg).toContain('config/custom_user_dir_name="SirFallenModsNext"');
     expect(launch.mods[0].zip).toBe(`${HOME}\\mods\\modapi\\1.0.0-builtin.zip`);
     expect(await h.readBytes(`${HOME}\\mods\\modapi\\1.0.0-builtin.zip`)).toEqual(CORE_ZIP);
     expect((await m.saveBackups()).length).toBe(1); // the real save, backed up before Launch

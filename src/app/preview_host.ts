@@ -90,6 +90,9 @@ class PreviewHost implements Host {
   async restoreSave() {
     return 0; // the preview never touches a real save
   }
+  async moveOldFolders() {
+    return [];
+  }
   async isProcessRunning() {
     return false;
   }
