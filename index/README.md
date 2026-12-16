@@ -25,13 +25,13 @@ shows as "Local – not reviewed".
 | `mods/<id>.json` | One file per mod: its versions, zips, checksums, review. |
 | `revoked.json` | Withdrawn builds. A mod taken out of `mods/` leaves players' profiles and its download is deleted. |
 | `reviewers.json` | Who may sign off. |
-| `index.config.json` | `same_version_rebuilds` (true until the public release), download limits. |
+| `index.config.json` | `same_version_rebuilds` (false since the public release: a fix gets a new version), download limits. |
 | `schema/` | JSON Schemas: manifest v2, mod file, index v2, revoked. |
 | `scanner/` | The mod scanner, `sfscan` ([its README](scanner/README.md)). |
 | `tools/validate.py` | Every CI check. |
 | `tools/build_index.py` | Builds and signs `site/index-v2.json` (Frogorian, on their own PC). |
-| `keys/index_public.pem` | The public key the signed list must verify with (test key for now). |
-| `site/index-v2.json` | The signed list. Not made yet. |
+| `keys/index_public.pem` | The public key the signed list must verify with (Frogorian's). |
+| `site/index-v2.json` | The signed list. |
 | `tests/` | Unit tests (stdlib `unittest`). |
 | `.github/` | CI workflow (`workflows/validate.yml`), pull request template, CODEOWNERS. |
 
@@ -64,17 +64,11 @@ wsl.exe -e python3 tools/build_index.py --key <private key>
 wsl.exe -e python3 scanner/sfscan.py <zip or mod folder>
 ```
 
-## Status (2026-12-12)
+## Status
 
-- The four entries in `mods/` (Frogorian's mods) are
-  placeholders (`"todo"`): the mod repos and releases don't exist on GitHub
-  yet. They are never put in the signed list. Their manifests match the
-  converted v2 manifests in `public/mods/<id>/`. Level Editor's two
-  `net.http` allow entries are pending Frogorian's sign-off (see REVIEWING.md).
-- `keys/index_public.pem` is a copy of the **test** key
-  `sf-sdk/keys/mods_public.pem` (made by `sfmod keygen`). At launch it becomes
-  Frogorian's real public key, in a commit of their own.
-- The CI workflow is written but has never run (no GitHub repo yet).
+- Public since 2026-12-16: TAS, Practice, Uncapped FPS and Level Editor 1.0.0.
+- `keys/index_public.pem` is Frogorian's real public key (the one installed
+  managers trust).
 - `.github/CODEOWNERS` (at the repo root): Frogorian (`@jrkernan`) reviews every
   change to `index/` and `.github/`.
 - Repo: https://github.com/sir-fallen-modded/sf-mod-manager (this folder is `index/`).

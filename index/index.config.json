@@ -1,5 +1,5 @@
 {
-  "same_version_rebuilds": true,
+  "same_version_rebuilds": false,
   "max_download_bytes": 209715200,
   "download_timeout_seconds": 30
 }
