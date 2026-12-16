@@ -25,11 +25,19 @@
 # The zip for friends: ..\Share\Sir Fallen Mod Manager.zip (the installer and
 # READ ME FIRST.txt from share\). They only need it to install the first time.
 #   .\scripts\release.ps1 -NoPassword   the updater key has no password: don't ask for one
-param([switch]$NoPassword)
+#   .\scripts\release.ps1 -Key <path>   sign with the key at <path> (Frogorian's real
+#                                       updater key, wherever it's kept; never copy it here)
+param([switch]$NoPassword, [string]$Key)
 $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot -Parent
-$key = Join-Path $root "..\sf-sdk\keys\manager_updater.key"
-if (-not (Test-Path $key)) { throw "No updater key at $key. See README.md, 'Keys (once)'." }
+$key = if ($Key) { $Key } else { Join-Path $root "..\sf-sdk\keys\manager_updater.key" }
+if (-not (Test-Path $key)) { throw "No updater key at $key." }
+# The key must be the one installed managers trust (tauri.live.conf.json's pubkey):
+# a build signed with any other key is refused by every friend's manager.
+if (Test-Path "$key.pub") {
+    $livePub = ((Get-Content (Join-Path $root "src-tauri\tauri.live.conf.json") -Raw | ConvertFrom-Json).plugins.updater.pubkey)
+    if ((Get-Content "$key.pub" -Raw).Trim() -ne $livePub) { throw "$key is not the updater key in tauri.live.conf.json: installed managers would refuse this build." }
+}
 
 $liveConf = Join-Path $root "src-tauri\tauri.live.conf.json"
 $live = Get-Content $liveConf -Raw | ConvertFrom-Json
