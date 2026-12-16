@@ -520,8 +520,8 @@ function modsPage(): string {
   }
   const rows = [...newest.values()]
     .filter((a) => a.id !== CORE_ID && !a.manifest.hidden && modType(a.manifest) === "code")
-    // the manifests' "order" first (Unlock Everything, Practice, ...), then any others by name
-    .sort((a, b) => (a.manifest.order ?? 1e9) - (b.manifest.order ?? 1e9) || a.manifest.name.localeCompare(b.manifest.name))
+    // LIST_ORDER first (display only: the load order is separate), then any others by name
+    .sort((a, b) => listRank(a.id) - listRank(b.id) || a.manifest.name.localeCompare(b.manifest.name))
     .map((a) => {
       const on = !!p.mods[a.id]?.enabled;
       const isAuto = auto.has(a.id);
@@ -601,6 +601,13 @@ function modsPage(): string {
 function backupWhen(b: SaveBackup): string {
   const d = new Date(b.made);
   return isNaN(d.getTime()) ? b.name : d.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+/** How the Mods page lists these mods (display only; not the load order). Others follow by name. */
+const LIST_ORDER = ["level_editor", "practice", "uncapped_fps", "tas"];
+function listRank(id: string): number {
+  const i = LIST_ORDER.indexOf(id);
+  return i < 0 ? LIST_ORDER.length : i;
 }
 
 // The saves part of Settings.
