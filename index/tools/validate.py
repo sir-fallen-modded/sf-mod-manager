@@ -124,7 +124,8 @@ class Tree:
         names = [n for n in git("ls-tree", "-r", "--name-only", ref).splitlines()
                  if n.startswith("mods/") or n in ("revoked.json", "reviewers.json", "index.config.json",
                                                    "site/index-v2.json", "keys/index_public.pem")]
-        return cls({n: git("show", "%s:%s" % (ref, n)) for n in names})
+        # "ref:./name": relative to root, which may be a folder inside the repo (index/).
+        return cls({n: git("show", "%s:./%s" % (ref, n)) for n in names})
 
     def mod_files(self):
         return {k[5:-5]: v for k, v in self.files.items() if k.startswith("mods/") and k.endswith(".json")}

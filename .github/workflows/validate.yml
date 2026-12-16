@@ -1,0 +1,94 @@
+# Checks the mod list (index/) on every pull request (SPEC 10.4). Written, not
+# yet run: there is no GitHub repo yet.
+#
+# It runs on EVERY pull request, also ones that don't touch index/ (then it
+# ends at once), so it can be a required check: GitHub never finishes a
+# required check that a path filter skipped.
+#
+# Safety: the checks that decide a PR run the BASE branch's tools, schemas,
+# scanner and public key against the PR's files. A PR can't make itself pass
+# by editing index/tools/ or index/keys/. The job has no secrets and read-only
+# access. The PR's own unit tests run in a separate job (they only test the
+# PR's code).
+
+name: validate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  index:
+    name: Index checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Files to check
+        uses: actions/checkout@v4
+        with:
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Did index/ change?
+        id: changed
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git -C head cat-file -e "$BASE^{commit}" 2>/dev/null && git -C head diff --quiet "$BASE" HEAD -- index/ .github/; then
+            echo "index=no" >> "$GITHUB_OUTPUT"
+            echo "index/ and .github/ are unchanged: nothing to check."
+          else
+            echo "index=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Base branch (trusted tools)
+        if: steps.changed.outputs.index == 'yes'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          path: trusted
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        if: steps.changed.outputs.index == 'yes'
+        with:
+          python-version: "3.12"
+
+      - name: Validate (pull request)
+        if: steps.changed.outputs.index == 'yes' && github.event_name == 'pull_request'
+        run: >
+          python3 trusted/index/tools/validate.py
+          --root head/index
+          --base-dir trusted/index
+          --trusted-key trusted/index/keys/index_public.pem
+
+      - name: Validate (main, strict)
+        if: steps.changed.outputs.index == 'yes' && github.event_name == 'push'
+        run: >
+          python3 head/index/tools/validate.py
+          --root head/index
+          --base-dir trusted/index
+          --default-branch
+
+  tests:
+    name: Index unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - run: python3 -m unittest discover -s tests -v
+        working-directory: index
