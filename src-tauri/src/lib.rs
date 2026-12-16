@@ -456,10 +456,27 @@ fn save_part(name: &str, is_dir: bool) -> bool {
     }
 }
 
+/// Gives every file under path the current time. Copies keep the backup's old
+/// times, and Steam Cloud would then treat its own (newer) copy as the latest
+/// and could put it back over the restored save.
+fn touch_tree(path: &Path) -> Res<()> {
+    let now = std::time::SystemTime::now();
+    if path.is_dir() {
+        for e in fs::read_dir(path).map_err(err)?.flatten() {
+            touch_tree(&e.path())?;
+        }
+    } else if path.is_file() {
+        let f = fs::OpenOptions::new().write(true).open(path).map_err(err)?;
+        f.set_modified(now).map_err(err)?;
+    }
+    Ok(())
+}
+
 /// Puts one of the manager's save backups back into the real save
 /// (%APPDATA%\SirFallen): each account folder in it replaces the save's, then
-/// custom_player_texture\ and settings.cfg. Nothing else is written there, and
-/// never while the game runs. The page backs the save up first.
+/// custom_player_texture\ and settings.cfg, all with the current time (so Steam
+/// Cloud uploads them). Nothing else is written there, and never while the
+/// game runs. The page backs the save up first.
 #[tauri::command]
 fn restore_save(backup: String) -> Res<u32> {
     if !backup_dir_ok(&backup) {
@@ -491,6 +508,7 @@ fn restore_save(backup: String) -> Res<u32> {
             fs::copy(e.path(), &dst).map_err(err)?;
             n += 1;
         }
+        touch_tree(&dst)?;
     }
     Ok(n)
 }
@@ -673,6 +691,20 @@ mod tests {
         ] {
             assert!(check_url(&reqwest::Url::parse(s).unwrap()).is_err(), "{}", s);
         }
+    }
+
+    #[test]
+    fn touch_gives_files_the_current_time() {
+        let d = std::env::temp_dir().join(format!("sfmm_touch_{}", std::process::id()));
+        fs::create_dir_all(d.join("a")).unwrap();
+        let f = d.join("a").join("x.dat");
+        fs::write(&f, b"x").unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(86400 * 5);
+        fs::OpenOptions::new().write(true).open(&f).unwrap().set_modified(old).unwrap();
+        touch_tree(&d).unwrap();
+        let m = fs::metadata(&f).unwrap().modified().unwrap();
+        assert!(m > old + std::time::Duration::from_secs(86400 * 4));
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
