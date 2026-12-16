@@ -14,7 +14,7 @@ const DL = "C:\\Users\\t\\Downloads";
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 
 const v2 = (id: string, extra: Record<string, unknown> = {}) =>
-  JSON.stringify({ manifest: 2, id, name: id.toUpperCase(), version: "1.0.0", description: "A mod.", authors: ["me"], sf_api: 2, requires: { core: ">=1.0.0" }, ...extra });
+  JSON.stringify({ manifest: 2, id, name: id.toUpperCase(), version: "1.0.0", description: "A mod.", authors: ["me"], sf_api: 2, requires: { modapi: ">=1.0.0" }, ...extra });
 
 describe("zip checks (SPEC 1.6, 7.2, 8.3)", () => {
   it("refuses zip-slip names", () => {
@@ -25,13 +25,13 @@ describe("zip checks (SPEC 1.6, 7.2, 8.3)", () => {
     expect(badEntryName("a\\b.gd")).toMatch(/backslash/);
     expect(badEntryName("sfmods/x/manifest.json")).toBe("");
   });
-  it("takes a good code mod; refuses traversal, native libraries, Core, a bad v2 manifest", async () => {
+  it("takes a good code mod; refuses traversal, native libraries, Mod API, a bad v2 manifest", async () => {
     expect((await checkModZip(makeZip({ "sfmods/good/manifest.json": v2("good"), "sfmods/good/a.gd": "extends Node" }), { local: true })).problems).toEqual([]);
     const bad = async (files: Record<string, string>, re: RegExp) => expect((await checkModZip(makeZip(files), { local: true })).problems.join("\n")).toMatch(re);
     await bad({ "sfmods/x/manifest.json": v2("x"), "../../evil.gd": "" }, /\.\. or \. part/);
     await bad({ "sfmods/x/manifest.json": v2("x"), "addons/x/hack.dll": "" }, /native library/);
     await bad({ "sfmods/x/manifest.json": v2("x"), "bin/run.ps1": "" }, /native library/);
-    await bad({ "sfmods/core/manifest.json": v2("core") }, /Sir Fallen Core/);
+    await bad({ "sfmods/modapi/manifest.json": v2("modapi") }, /Sir Fallen Mod API/);
     await bad({ "sfmods/x/manifest.json": v2("x", { name: "" }) }, /manifest: name/);
     await bad({ "sfmods/x/manifest.json": v2("y") }, /isn't its folder name/);
     await bad({ "a.gd": "" }, /no sfmods/);
@@ -173,13 +173,13 @@ describe("dev folders (SPEC 8.1)", () => {
     expect(await m.localMods()).toEqual([]);
     expect(await h.exists(`${HOME}\\dev\\my_mod.zip`)).toBe(false);
   });
-  it("Manager: refuses a folder without a manifest, with a bad v2 manifest, or that is Core", async () => {
+  it("Manager: refuses a folder without a manifest, with a bad v2 manifest, or that is Mod API", async () => {
     const h = new FakeHost();
     const m = new Manager(h, "B");
     expect(await m.addDevFolder("C:\\nothing")).toMatch(/no manifest\.json/);
     h.put("C:\\bad\\manifest.json", v2("bad", { description: "" }));
     expect(await m.addDevFolder("C:\\bad")).toMatch(/description/);
-    h.put("C:\\core\\manifest.json", v2("core"));
+    h.put("C:\\core\\manifest.json", v2("modapi"));
     expect(await m.addDevFolder("C:\\core")).toMatch(/built into the manager/);
   });
 });

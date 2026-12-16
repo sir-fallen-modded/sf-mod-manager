@@ -29,7 +29,7 @@ let APP_VERSION = "?"; // from tauri.conf.json, read at start
 // test, every release is 1.0.0, so this is what tells builds apart.
 let BUILD_TIME = 0;
 const host = preview ? preview.host : new TauriHost();
-// Sir Fallen Core ships inside the manager, next to the bootstrap (npm run sync-sdk).
+// Sir Fallen Mod API ships inside the manager, next to the bootstrap (npm run sync-sdk).
 const coreZip = Uint8Array.from(atob(CORE_ZIP_BASE64), (c) => c.charCodeAt(0));
 // The loader: every sfboot/*.gd the SDK has (npm run sync-sdk), written into each runtime folder.
 const loaderFiles = Object.fromEntries(

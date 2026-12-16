@@ -99,14 +99,14 @@ class Schemas(unittest.TestCase):
     def test_manifest_schema(self):
         s = indexlib.Schema("manifest.v2.schema.json")
         self.assertEqual(s.errors(manifest()), [])
-        bad = manifest(load_before=["core"])
+        bad = manifest(load_before=["modapi"])
         self.assertTrue(s.errors(bad))
         pack = manifest("crimson", type_="pack")
         self.assertEqual(s.errors(pack), [])
         self.assertTrue(s.errors(dict(pack, autoloads=[{"name": "X", "path": "res://x.gd"}])))
         self.assertTrue(s.errors(dict(pack, requires={"tas": "*"})))
         self.assertTrue(s.errors(dict(manifest(), hidden=True)))
-        self.assertEqual(s.errors(dict(manifest("core"), hidden=True)), [])
+        self.assertEqual(s.errors(dict(manifest("modapi"), hidden=True)), [])
         self.assertTrue(s.errors(dict(manifest(), id="Bad-Id")))
         self.assertTrue(s.errors(dict(manifest(), extensions=[{"target": "res://a.gd"}])))
 
@@ -192,7 +192,7 @@ class Validate(unittest.TestCase):
         v = make_release(self.zips)
         make_repo(self.root, {"othername": mod_file("goodmod", [v])})
         self.assertTrue(has(run(self.root, zips=self.zips).errors, "not the file name"))
-        for bad in ("core",):
+        for bad in ("modapi",):
             with self.subTest(bad=bad):
                 shutil.rmtree(self.root)
                 vb = make_release(self.zips, bad)

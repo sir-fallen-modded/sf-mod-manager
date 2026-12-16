@@ -46,7 +46,7 @@ For a mod list, run the local server from `sf-level-server` on port 8790
 2. Restart the manager: the notice doesn't come back. UNTESTED
 3. "Add mod from file" with that mod's zip: refused. UNTESTED
 4. A profile that had `bhop_fix`: it's dropped, with "Bhop Fix is now part of
-   Sir Fallen Core." once. UNTESTED
+   Sir Fallen Mod API." once. UNTESTED
 
 ## 4. Load order and overlaps (SPEC 5, 6)
 
@@ -67,7 +67,7 @@ For a mod list, run the local server from `sf-level-server` on port 8790
    warning, with Add it / Cancel. Only once. UNTESTED
 2. A good zip: added, on in the profile, red **Local – not reviewed** tag.
    UNTESTED
-3. A zip with a `.dll`, a `../` name, or `sfmods/core/`: refused with the
+3. A zip with a `.dll`, a `../` name, or `sfmods/modapi/`: refused with the
    reason. UNTESTED
 4. **Add mod folder** on `public\mods\<some mod>` (has `manifest.json`, `res\`):
    added with the folder path shown. Change a file in it, Launch: the change

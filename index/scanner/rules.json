@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "about": "Rules for sfscan.py (SPEC section 11.3). 'patterns' are Python regexes run on GDScript with comments removed; on 'blank' the strings' contents are removed too, on 'code' they are kept. 'value_substr' (any case) and 'value_regex' are checked against every string, and against strings put together from pieces or decoded from base64/hex. 'names' are checked when a string names a method or class for call(), callv(), Callable(), ClassDB.instantiate() and the like. 'allowable': false means no allow entry can switch the finding off (except in Core's own scan). game_paths: script, scene and data files of the game (December decompile), so a code mod can't replace one.",
+  "about": "Rules for sfscan.py (SPEC section 11.3). 'patterns' are Python regexes run on GDScript with comments removed; on 'blank' the strings' contents are removed too, on 'code' they are kept. 'value_substr' (any case) and 'value_regex' are checked against every string, and against strings put together from pieces or decoded from base64/hex. 'names' are checked when a string names a method or class for call(), callv(), Callable(), ClassDB.instantiate() and the like. 'allowable': false means no allow entry can switch the finding off (except in Mod API's own scan). game_paths: script, scene and data files of the game (December decompile), so a code mod can't replace one.",
   "rules": {
     "exec": {
       "severity": "error",

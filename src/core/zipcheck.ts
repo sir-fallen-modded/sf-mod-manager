@@ -80,7 +80,7 @@ export async function checkModZip(buf: Uint8Array, opts: { local?: boolean } = {
       problems.push(`${e.name} is a native library or program; mods can't ship those`);
     }
     if (e.name.startsWith(".godot/") && !e.name.startsWith(".godot/imported/")) problems.push(`${e.name}: only .godot/imported/ may ship`);
-    if (e.name.startsWith(`sfmods/${CORE_ID}/`)) problems.push("it contains Sir Fallen Core's files (Core is built into the manager)");
+    if (e.name.startsWith(`sfmods/${CORE_ID}/`)) problems.push("it contains Sir Fallen Mod API's files (Mod API is built into the manager)");
   }
 
   const manifests = entries.filter((e) => /^sfmods\/[^/]+\/manifest\.json$/.test(e.name));
@@ -99,7 +99,7 @@ export async function checkModZip(buf: Uint8Array, opts: { local?: boolean } = {
   if (!manifest) return { manifest: null, problems: dedupe([...problems, "its manifest.json isn't valid JSON"]) };
   const id = manifests[0].name.split("/")[1];
   if (manifest.id !== id) problems.push(`its manifest's id (${String(manifest.id)}) isn't its folder name (${id})`);
-  if (manifest.id === CORE_ID) problems.push("it is Sir Fallen Core, which is built into the manager");
+  if (manifest.id === CORE_ID) problems.push("it is Sir Fallen Mod API, which is built into the manager");
   for (const p of checkManifest(manifest, { local: opts.local })) problems.push(`manifest: ${p}`);
 
   if (manifest.manifest === 2 && manifest.type === "pack") {

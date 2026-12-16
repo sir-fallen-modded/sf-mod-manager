@@ -272,8 +272,8 @@ def check_mod_file(rep, mid, mf, ctx):
         return False
     if mf["id"] != mid:
         rep.err(where, "id %r is not the file name" % mf["id"])
-    if mid == "core":
-        rep.err(where, "Core is never listed: it ships inside the manager")
+    if mid in ("modapi", "core"):
+        rep.err(where, "Mod API (once called core) is never listed: it ships inside the manager")
     for r in ctx["revoked"]:
         if r.get("id") == mid and r.get("versions", "").strip() == "*":
             rep.err(where, "id %r is revoked for every version (%s)" % (mid, r.get("reason")))

@@ -113,7 +113,7 @@ func apply(packs: Array, boot: Object) -> Dictionary:
 	return _result
 
 
-## The replacement for a game path, or null. For Core (fallback, debugging):
+## The replacement for a game path, or null. For Mod API (fallback, debugging):
 ## Engine.get_meta("sfboot").get_meta("sf_packs").replacement_for("res://...").
 func replacement_for(game_path: String) -> Resource:
 	return _replaced.get(game_path, null)

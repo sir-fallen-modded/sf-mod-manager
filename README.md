@@ -60,15 +60,15 @@ npm run tauri dev        # the real app (next edition)
 For a mod list, run `sf-level-server` on port 8790 with an index from
 `sfmod index` (see its README).
 
-The loader and Core ship inside the manager. After changing
-`../sf-sdk/loader/sfboot/*.gd`, or after `sfmod build core` (Core's source is
-`../mods/core`), run:
+The loader and Mod API ship inside the manager. After changing
+`../sf-sdk/loader/sfboot/*.gd`, or after `sfmod build modapi` (Mod API's source is
+`../mods/modapi`), run:
 
 ```powershell
-npm run sync-sdk         # copies every sfboot\*.gd and the newest dist\core-x.y.z.zip from ..\sf-sdk
+npm run sync-sdk         # copies every sfboot\*.gd and the newest dist\modapi-x.y.z.zip from ..\sf-sdk
 ```
 
-Core is never in the mod list and can't be added from a file.
+Mod API is never in the mod list and can't be added from a file.
 
 ## Layout
 
@@ -87,7 +87,7 @@ src/core/      all the logic, plain TypeScript, unit-tested (tests/)
   vdf.ts semver.ts profiles.ts report.ts types.ts host.ts
 src/app/       the window (main.ts, style.css), TauriHost (Rust commands), preview_host.ts (npm run dev)
 src/assets/sfboot/      the loader (*.gd)        } both copied from ../sf-sdk by `npm run sync-sdk`;
-src/assets/core_zip.ts  Sir Fallen Core's zip   } they ship inside the manager as a pair
+src/assets/core_zip.ts  Sir Fallen Mod API's zip   } they ship inside the manager as a pair
 src-tauri/     Rust: file, network and process I/O only. Writes only inside the
                edition's two folders (check_write in src/lib.rs)
 scripts/       sync-sdk.mjs, set-keys.mjs, release.ps1, make_icons.py
@@ -172,7 +172,7 @@ public key, and install it (a small installer window, then the manager opens
 again). `npm run tauri dev` only shows the notice.
 
 Mods: `sfmod build`, `index`, `publish` at the same version. Managers download
-a mod again when its checksum changed. Core ships inside the manager, so a Core
+a mod again when its checksum changed. Mod API ships inside the manager, so a Mod API
 fix is a manager release.
 
 For the official release, start real versions: raise all three version files

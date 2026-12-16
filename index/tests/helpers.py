@@ -33,7 +33,7 @@ def manifest(mod_id="testmod", version="1.0.0", type_="code", **extra):
         "sf_api": 2,
     }
     if type_ == "code":
-        m["requires"] = {"core": ">=1.0.0"}
+        m["requires"] = {"modapi": ">=1.0.0"}
     m.update(extra)
     return m
 

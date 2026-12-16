@@ -58,7 +58,7 @@
         "id": {
           "$ref": "manifest.v2.schema.json#/$defs/id",
           "not": {
-            "const": "core"
+            "const": "modapi"
           }
         },
         "version": {

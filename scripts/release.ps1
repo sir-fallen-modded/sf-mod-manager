@@ -6,9 +6,9 @@
 # SF_EDITION=live and --config src-tauri\tauri.live.conf.json turn the next
 # edition's names (the default, for working on it) into the real ones.
 #
-# It also copies the loader (sfboot\*.gd) and the newest dist\core-x.y.z.zip
-# from ..\sf-sdk into the manager first (npm run sync-sdk): Core ships inside
-# the manager. Core's source is ..\mods\core.
+# It also copies the loader (sfboot\*.gd) and the newest dist\modapi-x.y.z.zip
+# from ..\sf-sdk into the manager first (npm run sync-sdk): Mod API ships inside
+# the manager. Mod API's source is ..\mods\modapi.
 #
 # Every build is stamped with its build time (SF_BUILD_TIME, built into the
 # manager, and build_time.txt next to the installer for publish-manager).
@@ -58,7 +58,7 @@ try {
     # captured, Windows PowerShell turns those lines into errors, and "Stop"
     # would end the build at the first one: go by the exit codes instead.
     $ErrorActionPreference = "Continue"
-    # The loader and Core ship inside the manager: take the SDK's current ones.
+    # The loader and Mod API ship inside the manager: take the SDK's current ones.
     npm run sync-sdk
     if ($LASTEXITCODE -ne 0) { throw "sync-sdk failed" }
     npm run tauri build -- --config src-tauri/tauri.live.conf.json

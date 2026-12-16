@@ -46,28 +46,28 @@ describe("semver", () => {
 
 // --- resolve ----------------------------------------------------------------
 describe("resolveProfile", () => {
-  const core1 = man("core", "1.0.0", { required: true, extensions: [{ target: "res://a.gd", script: "res://sfmods/core/ext/a.gd" }] });
-  const core2 = man("core", "1.1.0", { required: true });
-  const extra = man("extra_levels", "1.0.0", { requires: { core: ">=1.0.0" } });
-  const le = man("level_editor", "0.4.0", { requires: { core: ">=1.0.0", extra_levels: ">=1.0.0" } });
-  const tas = man("tas_tools", "1.0.0", { requires: { core: ">=1.0.0" } });
+  const core1 = man("modapi", "1.0.0", { required: true, extensions: [{ target: "res://a.gd", script: "res://sfmods/modapi/ext/a.gd" }] });
+  const core2 = man("modapi", "1.1.0", { required: true });
+  const extra = man("extra_levels", "1.0.0", { requires: { modapi: ">=1.0.0" } });
+  const le = man("level_editor", "0.4.0", { requires: { modapi: ">=1.0.0", extra_levels: ">=1.0.0" } });
+  const tas = man("tas_tools", "1.0.0", { requires: { modapi: ">=1.0.0" } });
 
   it("always adds core, turns on dependencies, orders deps first", () => {
     const p = newProfile("x");
     p.mods.level_editor = { enabled: true };
     const r = resolveProfile(p, [core1, core2, extra, le, tas].map(av), "25522898");
     if (isError(r)) throw new Error(r.errors.join());
-    expect(r.order.map((a) => a.id)).toEqual(["core", "extra_levels", "level_editor"]);
+    expect(r.order.map((a) => a.id)).toEqual(["modapi", "extra_levels", "level_editor"]);
     expect(r.order[0].version).toBe("1.1.0");
     expect(r.autoEnabled).toEqual(["extra_levels"]);
   });
   it("honours pins and reports impossible ones", () => {
     const p = newProfile("x");
-    p.mods.core = { enabled: true, pin: "1.0.0" };
+    p.mods.modapi = { enabled: true, pin: "1.0.0" };
     const r = resolveProfile(p, [core1, core2].map(av), "");
     if (isError(r)) throw new Error(r.errors.join());
     expect(r.order[0].version).toBe("1.0.0");
-    p.mods.core.pin = "3.0.0";
+    p.mods.modapi.pin = "3.0.0";
     expect(isError(resolveProfile(p, [core1, core2].map(av), ""))).toBe(true);
   });
   it("refuses conflicts, missing deps and non-core extensions", () => {
@@ -88,7 +88,7 @@ describe("resolveProfile", () => {
     expect(isError(resolveProfile(p3, [core2, sneaky].map(av), ""))).toBe(true);
   });
   it("warns about other game builds", () => {
-    const c = man("core", "1.0.0", { game_builds: ["111"] });
+    const c = man("modapi", "1.0.0", { game_builds: ["111"] });
     const r = resolveProfile(newProfile("x"), [av(c)], "222");
     expect(!isError(r) && r.warnings[0]).toMatch(/build 111/);
   });
@@ -98,20 +98,20 @@ describe("resolveProfile", () => {
 describe("overrideCfg", () => {
   const mods = [
     {
-      id: "core",
+      id: "modapi",
       autoloads: [
-        { name: "SFCore", path: "res://sfmods/core/sf_core.gd", early: true },
-        { name: "TASManager", path: "res://sfmods/core/stubs/tas_manager.gd", stub: true },
+        { name: "ModAPI", path: "res://sfmods/modapi/mod_api.gd", early: true },
+        { name: "TASManager", path: "res://sfmods/modapi/stubs/tas_manager.gd", stub: true },
       ],
-      extensions: [{ target: "res://singletons/utils.gd", script: "res://sfmods/core/ext/singletons/utils.gd", autoload: "Utils" }],
+      extensions: [{ target: "res://singletons/utils.gd", script: "res://sfmods/modapi/ext/singletons/utils.gd", autoload: "Utils" }],
     },
     { id: "tas_tools", autoloads: [{ name: "TASManager", path: "res://addons/tas/src/tas_manager.gd" }], extensions: [] },
   ];
   it("puts SFBoot first, early mods next, then the game, then mods; real replaces stub", () => {
     const plan = autoloadPlan({ profile: "p", mods });
     expect(plan[0].name).toBe("SFBoot");
-    expect(plan[1].name).toBe("SFCore");
-    expect(plan[2]).toMatchObject({ name: "Utils", path: "res://sfmods/core/ext/singletons/utils.gd" });
+    expect(plan[1].name).toBe("ModAPI");
+    expect(plan[2]).toMatchObject({ name: "Utils", path: "res://sfmods/modapi/ext/singletons/utils.gd" });
     expect(plan.filter((a) => a.name === "TASManager")).toEqual([{ name: "TASManager", path: "res://addons/tas/src/tas_manager.gd", source: "tas_tools" }]);
     expect(plan.length).toBe(2 + VANILLA_AUTOLOADS.length + 1);
   });
@@ -125,7 +125,7 @@ describe("overrideCfg", () => {
     expect(overrideCfg({ profile: "p", mods, userDir: "SirFallenModded" })).toContain('config/custom_user_dir_name="SirFallenModded"');
     const firstNull = cfg.indexOf("Utils=null");
     const boot = cfg.indexOf('SFBoot="*res://sfboot/boot.gd"');
-    const reAdd = cfg.indexOf('Utils="*res://sfmods/core/ext/singletons/utils.gd"');
+    const reAdd = cfg.indexOf('Utils="*res://sfmods/modapi/ext/singletons/utils.gd"');
     expect(firstNull).toBeGreaterThan(0);
     expect(boot).toBeGreaterThan(firstNull);
     expect(reAdd).toBeGreaterThan(boot);
@@ -149,7 +149,7 @@ describe("overrideCfg", () => {
 describe("signed index", () => {
   const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
-  const index = JSON.stringify({ format: 1, generated: 1, mods: [{ id: "core", version: "1.0.0", sha256: "a".repeat(64), size: 1, manifest: man("core", "1.0.0"), changelog: "" }] });
+  const index = JSON.stringify({ format: 1, generated: 1, mods: [{ id: "modapi", version: "1.0.0", sha256: "a".repeat(64), size: 1, manifest: man("modapi", "1.0.0"), changelog: "" }] });
   const sig = nodeSign("sha256", Buffer.from(index), privateKey).toString("base64");
   it("accepts Frogorian's signature, refuses anything else", async () => {
     expect(await verifySignature(index, sig, pem)).toBe(true);
@@ -264,14 +264,14 @@ describe("edition", () => {
   });
 });
 
-// --- the Core that ships inside the manager ---------------------------------
-describe("built-in Core", () => {
-  it("is a Sir Fallen Core zip (npm run sync-sdk made src/assets/core_zip.ts)", async () => {
+// --- the Mod API that ships inside the manager ---------------------------------
+describe("built-in Mod API", () => {
+  it("is a Sir Fallen Mod API zip (npm run sync-sdk made src/assets/core_zip.ts)", async () => {
     const { CORE_ZIP_BASE64, CORE_ZIP_FILE } = await import("../src/assets/core_zip.ts");
     const bytes = Uint8Array.from(atob(CORE_ZIP_BASE64), (c) => c.charCodeAt(0));
     const m = await zipManifest(bytes);
-    expect(m?.id).toBe("core");
-    expect(CORE_ZIP_FILE).toBe(`core-${m?.version}.zip`);
+    expect(m?.id).toBe("modapi");
+    expect(CORE_ZIP_FILE).toBe(`modapi-${m?.version}.zip`);
   });
 });
 
@@ -281,8 +281,8 @@ describe("pruneGoneMods", () => {
       { name: "Modded", mods: { platform_reset_unlocked: { enabled: true }, tas: { enabled: true } }, configs: { platform_reset_unlocked: { x: 1 } } },
       { name: "Plain", mods: { tas: { enabled: false } }, configs: {} },
     ];
-    expect(pruneGoneMods(ps, new Set(["core", "tas"]))).toEqual([{ profile: "Modded", id: "platform_reset_unlocked" }]);
+    expect(pruneGoneMods(ps, new Set(["modapi", "tas"]))).toEqual([{ profile: "Modded", id: "platform_reset_unlocked" }]);
     expect(ps[0]).toEqual({ name: "Modded", mods: { tas: { enabled: true } }, configs: {} });
-    expect(pruneGoneMods(ps, new Set(["core", "tas"]))).toEqual([]);
+    expect(pruneGoneMods(ps, new Set(["modapi", "tas"]))).toEqual([]);
   });
 });

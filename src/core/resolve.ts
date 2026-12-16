@@ -1,11 +1,11 @@
 // Which mod versions a profile runs, and in what order.
 //
-// Core is always on. Dependencies are switched on automatically; conflicts,
+// Mod API is always on. Dependencies are switched on automatically; conflicts,
 // missing dependencies and impossible version ranges are errors. For each mod
 // the newest version that every constraint allows is picked (or the profile's
 // pinned one).
 //
-// Load order (SPEC 6, must match sfmod.py exactly): code mods only, Core
+// Load order (SPEC 6, must match sfmod.py exactly): code mods only, Mod API
 // first, then by requires / load_after / load_before; ties by legacy `order`,
 // then id. Resource packs aren't in it: their order is the profile's pack list
 // (highest priority first, SPEC 7.5).
@@ -19,7 +19,7 @@ import type { Available, Profile } from "./types.ts";
 export { CORE_ID };
 
 export interface Resolved {
-  /** Code mods in load order (Core first). */
+  /** Code mods in load order (Mod API first). */
   order: Available[];
   /** Resource packs, highest priority first. */
   packs: Available[];
@@ -65,7 +65,7 @@ export function loadOrder(mods: OrderInput[]): string[] | { errors: string[] } {
     for (const x of m.load_after ?? []) edge(x, m.id);
     for (const x of m.load_before ?? []) {
       if (x === CORE_ID) {
-        errors.push(`${m.name || m.id} can't load before Sir Fallen Core.`);
+        errors.push(`${m.name || m.id} can't load before Sir Fallen Mod API.`);
         continue;
       }
       edge(m.id, x);
@@ -225,10 +225,10 @@ export function resolveProfile(profile: Profile, available: Available[], gameBui
     }
     if (id === CORE_ID) continue;
     if (manifestVersion(m) === 1) {
-      warnings.push(`${m.name}: made for the old Core; may not work.`);
-      if ((m.extensions ?? []).length > 0) errors.push(`${m.name} extends game scripts; with an old (v1) manifest only Core may.`);
+      warnings.push(`${m.name}: made for the old Mod API; may not work.`);
+      if ((m.extensions ?? []).length > 0) errors.push(`${m.name} extends game scripts; with an old (v1) manifest only Mod API may.`);
     }
-    if (core && sfApi(m) > coreApi) errors.push(`${m.name} needs a newer Sir Fallen Core (SF API ${sfApi(m)}; this manager has ${coreApi}). Update the manager.`);
+    if (core && sfApi(m) > coreApi) errors.push(`${m.name} needs a newer Sir Fallen Mod API (SF API ${sfApi(m)}; this manager has ${coreApi}). Update the manager.`);
     if (modType(m) === "pack") {
       const bad = PACK_FORBIDDEN.filter((k) => {
         const v = (m as unknown as Record<string, unknown>)[k];

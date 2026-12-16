@@ -61,7 +61,7 @@ So `net.http:level_editor/*` allows every HTTP finding under `level_editor/`.
   shows those findings as "allowed by author, needs review". They still count.
 - Some rules can **never** be allowed (`exec`, `dyn.code`, `dlc`, `sfboot`,
   `native`, `layout`, ...). Allow entries are ignored for them. The only
-  exception is Core's own scan (Core is not listed in the index).
+  exception is Mod API's own scan (Mod API is not listed in the index).
 
 ## Rules
 
@@ -78,7 +78,7 @@ Small differences from the spec's table, on purpose:
 
 - `get()` / `set()` with a non-literal name are `info`, not `warn`.
   Dictionaries use `get(key)` all the time.
-- Loading a `.gd` from `res://` outside the mod (a game script, Core's
+- Loading a `.gd` from `res://` outside the mod (a game script, Mod API's
   `export_compat.gd`) is fine. From `user://` or outside the game it is
   `dyn.code`. Another mod's `sfmods/<id>/` script is a `load.path` warning
   (the mod must `requires` it). Extension scripts (`sfmods/<id>/ext/...`) are

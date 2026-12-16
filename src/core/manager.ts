@@ -123,8 +123,8 @@ export class Manager {
 
   /**
    * loader: the loader's files (src/assets/sfboot/*.gd), or just boot.gd's source.
-   * coreZip: Sir Fallen Core's zip (src/assets/core_zip.ts). Core ships inside the
-   * manager, like the loader, because the two only work as a pair. A Core
+   * coreZip: Sir Fallen Mod API's zip (src/assets/core_zip.ts). Mod API ships inside the
+   * manager, like the loader, because the two only work as a pair. A Mod API
    * from the server's list or from a file is ignored.
    */
   constructor(public host: Host, loader: string | Record<string, string>, public coreZip: Uint8Array = new Uint8Array()) {
@@ -146,12 +146,12 @@ export class Manager {
 
   private coreInfo: Promise<{ version: string; sha256: string; manifest: ModManifest } | null> | null = null;
 
-  /** The built-in Core's version, hash and manifest (null in a build without one). */
+  /** The built-in Mod API's version, hash and manifest (null in a build without one). */
   builtinCore(): Promise<{ version: string; sha256: string; manifest: ModManifest } | null> {
     this.coreInfo ??= (async () => {
       if (!this.coreZip.length) return null;
       const man = await zipManifest(this.coreZip);
-      if (!man || man.id !== CORE_ID || typeof man.version !== "string") throw new Error("The built-in Core zip has no sfmods/core/manifest.json.");
+      if (!man || man.id !== CORE_ID || typeof man.version !== "string") throw new Error("The built-in Mod API zip has no sfmods/modapi/manifest.json.");
       return { version: man.version, sha256: await sha256Hex(this.coreZip), manifest: readManifest(man) };
     })();
     return this.coreInfo;
@@ -714,7 +714,7 @@ export class Manager {
 
   /**
    * "Add mod from file": an unreviewed zip (SPEC 8). Refused: zip-slip names,
-   * zip64, too many or too big files, native libraries, Core, a v2 manifest
+   * zip64, too many or too big files, native libraries, Mod API, a v2 manifest
    * that fails 1.1, a pack with anything but pictures/sounds/fonts, a withdrawn mod.
    */
   async importLocalZip(path: string): Promise<LocalMod | string> {
@@ -724,7 +724,7 @@ export class Manager {
     const bytes = await this.host.readBytes(path);
     const check = await checkModZip(bytes, { local: true });
     const man = check.manifest;
-    if (man && man.id === CORE_ID) return "Sir Fallen Core is built into the manager, so it isn't added from a file. To try a new Core: sfmod build core, then npm run sync-sdk.";
+    if (man && man.id === CORE_ID) return "Sir Fallen Mod API is built into the manager, so it isn't added from a file. To try a new Mod API: sfmod build modapi, then npm run sync-sdk.";
     if (check.problems.length || !man) return `That zip can't be added: ${check.problems.slice(0, 3).join("; ")}.`;
     const m = readManifest(man);
     const sha = await sha256Hex(bytes);
@@ -752,7 +752,7 @@ export class Manager {
     const problems = checkManifest(raw, { local: true });
     if (problems.length) return `That mod's manifest has problems: ${problems.slice(0, 3).join("; ")}.`;
     const m = readManifest(raw);
-    if (m.id === CORE_ID) return "Sir Fallen Core is built into the manager, so it can't be added as a folder.";
+    if (m.id === CORE_ID) return "Sir Fallen Mod API is built into the manager, so it can't be added as a folder.";
     const lm: LocalMod = { id: m.id, version: m.version, type: modType(m), kind: "dev", sha256: "", zipPath: "", devPath: dir, manifest: raw as ModManifest, added: this.host.now().toISOString() };
     const built = await this.rebuildDev(lm);
     if (typeof built === "string") return built;
@@ -798,8 +798,8 @@ export class Manager {
   }
 
   /**
-   * Every mod version we could run: the built-in Core, the signed index's mods,
-   * plus local zips and dev folders when localZips is on. Core only ever comes
+   * Every mod version we could run: the built-in Mod API, the signed index's mods,
+   * plus local zips and dev folders when localZips is on. Mod API only ever comes
    * from inside the manager. Withdrawn versions are left out.
    */
   async available(index: ModIndex | null): Promise<Available[]> {
@@ -821,7 +821,7 @@ export class Manager {
     return out;
   }
 
-  /** The zip to run for this mod version: written out (Core), checked (local), zipped again (dev) or downloaded (index). */
+  /** The zip to run for this mod version: written out (Mod API), checked (local), zipped again (dev) or downloaded (index). */
   async ensureZip(a: Available): Promise<{ zip: string; sha256: string }> {
     if (a.source === "dev") {
       const lm = (await this.localMods()).find((m) => m.id === a.id && m.kind === "dev");
@@ -841,7 +841,7 @@ export class Manager {
     if (a.source === "builtin") {
       // Written out of the manager on first use (and again if it changed on disk).
       await this.host.writeBytes(p, this.coreZip);
-      if ((await this.host.sha256File(p)) !== a.sha256) throw new Error(`Couldn't write Sir Fallen Core to ${p}.`);
+      if ((await this.host.sha256File(p)) !== a.sha256) throw new Error(`Couldn't write Sir Fallen Mod API to ${p}.`);
       return p;
     }
     if (a.source === "local" || a.source === "dev") throw new Error(`${a.manifest.name}'s local zip changed or is gone; add it again.`);

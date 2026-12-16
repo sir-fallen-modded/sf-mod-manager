@@ -92,7 +92,7 @@ Mods must never unlock paid DLC. This is a hard rule.
 
 - The scanner's `dlc` rule (`phoenix_dlc`, `dlc_door`,
   `check_phoenix_dlc_install`, `check_supporter_dlc_install`) can't be
-  allowed. Core's guard also resets these keys while modded (SPEC 3.7).
+  allowed. Mod API's guard also resets these keys while modded (SPEC 3.7).
 - `dlc.gold` (the gold armour) is a warning until you confirm whether it
   belongs to the Supporter DLC. If it does, make it an error in
   `scanner/rules.json` and fix Unlock Everything.
@@ -102,10 +102,10 @@ Mods must never unlock paid DLC. This is a hard rule.
 ## 6. Leaderboards
 
 - A mod that changes how the game plays (speed, physics, inputs, timers,
-  checkpoints, save states) must mark runs assisted: `SFCore.register_mode`
+  checkpoints, save states) must mark runs assisted: `ModAPI.register_mode`
   with `assisted` (SPEC 3.5). Then the run never reaches a leaderboard.
 - No direct Steam writes (`steam.write`): no stats, achievements, uploads,
-  leaderboard scores. Leaderboards go through `SFCore.register_board_provider`.
+  leaderboard scores. Leaderboards go through `ModAPI.register_board_provider`.
 - A mod with its own boards (like the Level Editor) must keep them separate
   from the game's boards.
 
@@ -138,7 +138,7 @@ them (drop the "PENDING" words) or remove them.
 
 Checked 2026-12-12: every request in those two files goes to
 `LeOnline.base_url(cfg["server"])`, and `cfg["server"]` is always
-`SFCore.server_url()` (`le_online.gd` `load_cfg`). The `:*` covers any line
+`ModAPI.server_url()` (`le_online.gd` `load_cfg`). The `:*` covers any line
 in that one file, so read new HTTP lines in those files on every update.
 
 The 2026-12-11 blockers are gone: the hidden-wall scripts are files,

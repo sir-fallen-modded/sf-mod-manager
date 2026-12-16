@@ -71,11 +71,11 @@ function q(s: string): string {
 
 /**
  * The autoload order (SPEC 6.4; sfmod.py override_cfg must match):
- *   SFBoot; Core's early autoloads; every game autoload, pointing at the LAST
+ *   SFBoot; Mod API's early autoloads; every game autoload, pointing at the LAST
  *   link of its chain if mods extend it; then the mods' own autoloads in load
  *   order. v1 stubs: a real autoload of the same name replaces the stub and
  *   goes at the end. Throws (with a message for the user) on an early autoload
- *   outside Core, a name the game or the loader uses, or two mods adding one name.
+ *   outside Mod API, a name the game or the loader uses, or two mods adding one name.
  */
 export function autoloadPlan(input: OverrideInput): { name: string; path: string; source: string }[] {
   const vanilla = input.vanilla ?? VANILLA_AUTOLOADS;
@@ -90,12 +90,12 @@ export function autoloadPlan(input: OverrideInput): { name: string; path: string
       if (typeof a.name !== "string" || !AUTOLOAD_NAME_RE.test(a.name)) {
         throw new Error(`${label(m)} adds an autoload called ${JSON.stringify(a.name)}, which isn't a valid name (letters, digits and _).`);
       }
-      if (vanillaNames.has(a.name) || a.name === "SFBoot" || (a.name === "SFCore" && !(m.id === "core" && a.early))) {
+      if (vanillaNames.has(a.name) || a.name === "SFBoot" || (a.name === "ModAPI" && !(m.id === "modapi" && a.early))) {
         throw new Error(`${label(m)} adds an autoload called ${a.name}, which is the game's or the loader's.`);
       }
       const entry = { name: a.name, path: a.path, source: m.id };
       if (a.early) {
-        if (m.id !== "core") throw new Error(`${label(m)} has an early autoload (${a.name}); only Sir Fallen Core may.`);
+        if (m.id !== "modapi") throw new Error(`${label(m)} has an early autoload (${a.name}); only Sir Fallen Mod API may.`);
         early.push(entry);
         continue;
       }

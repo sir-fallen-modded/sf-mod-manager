@@ -32,14 +32,14 @@ function index(zips: Record<string, Uint8Array>): ModIndex {
     generated: 0,
     mods: Object.entries(zips).map(([key, z]) => {
       const [id, version] = key.split("@");
-      return { id, version, sha256: createHash("sha256").update(z).digest("hex"), size: z.length, manifest: man(id, version, id === "core" ? { autoloads: [{ name: "SFCore", path: "res://sfmods/core/sf_core.gd", early: true }] } : { requires: { core: ">=1.0.0" } }), changelog: "" };
+      return { id, version, sha256: createHash("sha256").update(z).digest("hex"), size: z.length, manifest: man(id, version, id === "modapi" ? { autoloads: [{ name: "ModAPI", path: "res://sfmods/modapi/mod_api.gd", early: true }] } : { requires: { modapi: ">=1.0.0" } }), changelog: "" };
     }),
   };
 }
 
-// Core as the manager ships it (src/assets/core_zip.ts).
+// Mod API as the manager ships it (src/assets/core_zip.ts).
 const CORE_ZIP = makeZip({
-  "sfmods/core/manifest.json": JSON.stringify(man("core", "1.0.0", { autoloads: [{ name: "SFCore", path: "res://sfmods/core/sf_core.gd", early: true }] })),
+  "sfmods/modapi/manifest.json": JSON.stringify(man("modapi", "1.0.0", { autoloads: [{ name: "ModAPI", path: "res://sfmods/modapi/mod_api.gd", early: true }] })),
 });
 
 describe("Manager", () => {
@@ -180,14 +180,14 @@ describe("Manager", () => {
     expect(h.spawned).toEqual([{ exe: `${rt}\\sir_fallen.exe`, args: ["++", `--sf-launch=${rt}\\sf_launch.json`], cwd: rt }]);
     const cfg = h.text(`${rt}\\override.cfg`);
     expect(cfg).toContain('SFBoot="*res://sfboot/boot.gd"');
-    expect(cfg.indexOf("SFCore=")).toBeLessThan(cfg.indexOf('Utils="*'));
+    expect(cfg.indexOf("ModAPI=")).toBeLessThan(cfg.indexOf('Utils="*'));
     const launch = JSON.parse(h.text(`${rt}\\sf_launch.json`));
-    expect(launch.mods.map((x: { id: string }) => x.id)).toEqual(["core", "tas"]);
+    expect(launch.mods.map((x: { id: string }) => x.id)).toEqual(["modapi", "tas"]);
     expect(launch).toMatchObject({ format: 2, edition: "next", user_dir: "SirFallenModdedNext", game_save: "SirFallen", steam_progress: true, server: "http://pi:8790" });
     expect(launch.mods.map((x: { type: string; source: string }) => [x.type, x.source])).toEqual([["code", "builtin"], ["code", "index"]]);
     expect(cfg).toContain('config/custom_user_dir_name="SirFallenModdedNext"');
-    expect(launch.mods[0].zip).toBe(`${HOME}\\mods\\core\\1.0.0-builtin.zip`);
-    expect(await h.readBytes(`${HOME}\\mods\\core\\1.0.0-builtin.zip`)).toEqual(CORE_ZIP);
+    expect(launch.mods[0].zip).toBe(`${HOME}\\mods\\modapi\\1.0.0-builtin.zip`);
+    expect(await h.readBytes(`${HOME}\\mods\\modapi\\1.0.0-builtin.zip`)).toEqual(CORE_ZIP);
     expect((await m.saveBackups()).length).toBe(1); // the real save, backed up before Launch
     expect(await h.exists(`${MODDED}\\7656119`)).toBe(false); // no separate modded save any more
     for (const w of h.writes) {
@@ -209,14 +209,14 @@ describe("Manager", () => {
     expect(await m.play({ name: "p", mods: {}, configs: {} }, idx)).toEqual({ errors: ["Sir Fallen is already running. Close it first."] });
   });
 
-  it("takes Core only from inside the manager: not from the Pi's list, not from a file", async () => {
+  it("takes Mod API only from inside the manager: not from the Pi's list, not from a file", async () => {
     const h = world();
     const m = new Manager(h, "B", CORE_ZIP);
-    const otherCore = makeZip({ "sfmods/core/manifest.json": JSON.stringify(man("core", "9.9.9")) });
-    h.put(`${ROAM}\\core-9.9.9.zip`, otherCore);
-    expect(await m.importLocalZip(`${ROAM}\\core-9.9.9.zip`)).toMatch(/built into the manager/);
+    const otherCore = makeZip({ "sfmods/modapi/manifest.json": JSON.stringify(man("modapi", "9.9.9")) });
+    h.put(`${ROAM}\\modapi-9.9.9.zip`, otherCore);
+    expect(await m.importLocalZip(`${ROAM}\\modapi-9.9.9.zip`)).toMatch(/built into the manager/);
     const av = await m.available(index({ "core@9.9.9": otherCore }));
-    expect(av.filter((a) => a.id === "core").map((a) => [a.version, a.source])).toEqual([["1.0.0", "builtin"]]);
+    expect(av.filter((a) => a.id === "modapi").map((a) => [a.version, a.source])).toEqual([["1.0.0", "builtin"]]);
   });
 
   it("with localZips off (the app), zips added from a file earlier don't stand in for the Pi's", async () => {
@@ -240,8 +240,8 @@ describe("Manager", () => {
     h.put(`D:\\SteamLibrary\\steamapps\\appmanifest_2880990.acf`, `"AppState" { "installdir" "SirFallen" "buildid" "26000000" }`);
     const g2 = await m.detectGame();
     if (typeof g2 === "string") throw new Error(g2);
-    const c = man("core", "1.0.0", { game_builds: ["25522898"] });
-    const r = await m.chooseBuild(g2, { order: [{ id: "core", version: "1.0.0", sha256: "x", manifest: c, source: "index" }], packs: [], autoEnabled: [], warnings: [], overlap: computeOverlap([]) });
+    const c = man("modapi", "1.0.0", { game_builds: ["25522898"] });
+    const r = await m.chooseBuild(g2, { order: [{ id: "modapi", version: "1.0.0", sha256: "x", manifest: c, source: "index" }], packs: [], autoEnabled: [], warnings: [], overlap: computeOverlap([]) });
     expect(r.buildId).toBe("25522898");
     expect(r.note).toMatch(/until they are updated/);
   });
@@ -268,7 +268,7 @@ describe("Manager: packs in the launch file (SPEC 7.5, 9.5)", () => {
     if ("errors" in r) throw new Error(r.errors.join());
     const launch = JSON.parse(h.text(`${HOME}\\runtime\\25522898\\sf_launch.json`));
     expect(launch.mods.map((x: { id: string; type: string; source: string }) => [x.id, x.type, x.source])).toEqual([
-      ["core", "code", "builtin"],
+      ["modapi", "code", "builtin"],
       ["p_two", "pack", "local"],
       ["p_one", "pack", "local"],
     ]);

@@ -13,7 +13,7 @@ const tasV2 = {
   source: "https://github.com/sir-fallen-mods/tas",
   sf_api: 2,
   game_builds: ["25522898"],
-  requires: { core: ">=1.0.0" },
+  requires: { modapi: ">=1.0.0" },
   conflicts: [],
   load_after: [],
   load_before: [],
@@ -71,21 +71,21 @@ describe("manifest v2", () => {
     bad({ licence: undefined }, /licence is missing/);
     bad({ source: "http://x" }, /https/);
     bad({ sf_api: undefined }, /sf_api/);
-    bad({ load_before: ["core"] }, /core/);
-    bad({ requires: { core: "banana" } }, /range/);
-    bad({ hidden: true }, /Core only/);
-    bad({ protected: ["res://p.gd:f"] }, /Core only/);
+    bad({ load_before: ["modapi"] }, /modapi/);
+    bad({ requires: { modapi: "banana" } }, /range/);
+    bad({ hidden: true }, /Mod API only/);
+    bad({ protected: ["res://p.gd:f"] }, /Mod API only/);
     bad({ autoloads: [{ name: "X", path: "res://x.gd", early: true }] }, /early/);
     bad({ autoloads: [{ name: "X", path: "res://x.gd", stub: true }] }, /stub is v1/);
     bad({ extensions: [{ target: "res://p.gd", script: "res://sfmods/tas/ext/p.gd" }] }, /overrides is missing/);
-    bad({ extensions: [{ target: "res://p.gd", script: "res://x.gd", overrides: [], replace: "res://y.gd" }] }, /Core only/);
+    bad({ extensions: [{ target: "res://p.gd", script: "res://x.gd", overrides: [], replace: "res://y.gd" }] }, /Mod API only/);
     // local mods may leave licence and source out
     expect(checkManifest({ ...tasV2, licence: undefined, source: undefined }, { local: true })).toEqual([]);
   });
 
   it("refuses a pack with code fields", () => {
     expect(checkManifest({ ...packV2, autoloads: [{ name: "X", path: "res://x.gd" }] }).join()).toMatch(/pack can't have autoloads/);
-    expect(checkManifest({ ...packV2, requires: { core: ">=1.0.0", tas: "*" } }).join()).toMatch(/only require core/);
+    expect(checkManifest({ ...packV2, requires: { modapi: ">=1.0.0", tas: "*" } }).join()).toMatch(/only require core/);
     expect(checkManifest({ ...packV2, load_after: [], flags: {} })).toEqual([]); // empty is fine
   });
 });
@@ -108,5 +108,13 @@ describe("manifest v1 (SPEC 1.3)", () => {
     expect(modType(readManifest({ id: "old_mod", version: "1.0.0", type: "pack" }))).toBe("code");
     expect(readManifest({ id: "old_mod", version: "1.0.0" }).name).toBe("old_mod");
     expect(() => readManifest({ name: "x" })).toThrow();
+  });
+});
+
+describe("Mod API's old id", () => {
+  it("reads requires / load_after naming core as Mod API", () => {
+    const m = readManifest({ id: "old", version: "1.0.0", requires: { core: ">=1.0.0", tas: "*" }, load_after: ["core", "tas"] });
+    expect(m.requires).toEqual({ modapi: ">=1.0.0", tas: "*" });
+    expect(m.load_after).toEqual(["modapi", "tas"]);
   });
 });

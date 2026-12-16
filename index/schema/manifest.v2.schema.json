@@ -27,7 +27,7 @@
     "load_after": {"$ref": "#/$defs/idList"},
     "load_before": {
       "type": "array",
-      "items": {"$ref": "#/$defs/id", "not": {"const": "core"}, "description_not": "load_before must not contain core"}
+      "items": {"$ref": "#/$defs/id", "not": {"const": "modapi"}, "description_not": "load_before must not contain core"}
     },
     "order": {"type": "number"},
     "autoloads": {
@@ -91,15 +91,15 @@
         },
         "description_not": "a pack must not have code fields (autoloads, extensions, hooks, claims, reserved_actions, flags, config, marks_runs_assisted, load_after, load_before, protected)",
         "properties": {
-          "requires": {"type": "object", "propertyNames": {"const": "core"}}
+          "requires": {"type": "object", "propertyNames": {"const": "modapi"}}
         }
       }
     },
     {
-      "if": {"not": {"required": ["id"], "properties": {"id": {"const": "core"}}}},
+      "if": {"not": {"required": ["id"], "properties": {"id": {"const": "modapi"}}}},
       "then": {
         "not": {"anyOf": [{"required": ["hidden"]}, {"required": ["required"]}, {"required": ["protected"]}]},
-        "description_not": "hidden, required and protected are Core only"
+        "description_not": "hidden, required and protected are Mod API only"
       }
     }
   ],

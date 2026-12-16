@@ -129,7 +129,7 @@ class FileRules(unittest.TestCase):
 
     def test_scene_http_node_and_bad_ext_resource(self):
         tscn = ('[gd_scene format=3]\n[ext_resource type="Script" path="user://evil.gd" id="1"]\n'
-                '[ext_resource type="Script" path="res://sfmods/core/ext/player/player.gd" id="2"]\n'
+                '[ext_resource type="Script" path="res://sfmods/modapi/ext/player/player.gd" id="2"]\n'
                 '[node name="Net" type="HTTPRequest"]\n')
         r = self.scan_files({"sfmods/testmod/a.tscn": tscn})
         self.assertTrue({"net.http", "dyn.code", "load.path"} <= rules_at(r, "error"), r["findings"])
@@ -166,7 +166,7 @@ class FileRules(unittest.TestCase):
 
     def test_core_may_ship_game_files(self):
         r = self.scan_files({"levels/level.gd": "extends Node\n", "levels/level.gd.remap": "[remap]\n"},
-                            man=manifest("core"))
+                            man=manifest("modapi"))
         self.assertFalse([f for f in r["findings"] if f["rule"] == "layout" and f["severity"] == "error"])
 
 
@@ -301,9 +301,9 @@ class AllowList(unittest.TestCase):
 
     def test_core_may_allow_anything(self):
         with TempDir() as d:
-            make_folder(os.path.join(d, "core"), {"sfmods/core/guard.gd": 'var k = "phoenix_dlc"\n'},
-                        manifest("core"))
-            r = sfscan.scan_path(os.path.join(d, "core"), allow=[{"key": "dlc:sfmods/core/*", "by": "frogorian", "why": "guard"}])
+            make_folder(os.path.join(d, "modapi"), {"sfmods/modapi/guard.gd": 'var k = "phoenix_dlc"\n'},
+                        manifest("modapi"))
+            r = sfscan.scan_path(os.path.join(d, "modapi"), allow=[{"key": "dlc:sfmods/modapi/*", "by": "frogorian", "why": "guard"}])
         self.assertEqual(r["errors"], 0)
 
     def test_unused_allow_reported(self):

@@ -10,20 +10,20 @@ import type { ModManifest } from "../src/core/types.ts";
 describe("load order: SPEC 6.2 test vectors", () => {
   const m = (id: string, extra: Partial<OrderInput> = {}): OrderInput => ({ id, name: id.toUpperCase(), ...extra });
   const vectors: [number, OrderInput[], string[] | string][] = [
-    [1, [m("core"), m("a", { order: 1 }), m("b", { order: 2 })], ["core", "a", "b"]],
-    [2, [m("core"), m("b"), m("a")], ["core", "a", "b"]],
-    [3, [m("core"), m("a", { order: 1, load_after: ["b"] }), m("b", { order: 2 })], ["core", "b", "a"]],
-    [4, [m("core"), m("a", { order: 1, requires: { c: "*" } }), m("c", { order: 5 }), m("d", { order: 2 })], ["core", "d", "c", "a"]],
-    [5, [m("core"), m("a", { load_before: ["b"] }), m("b", { load_before: ["a"] })], "Mods must load in a circle: a -> b -> a. Remove one of their load_after / load_before / requires."],
-    [6, [m("core"), m("a", { load_after: ["x"] })], ["core", "a"]],
+    [1, [m("modapi"), m("a", { order: 1 }), m("b", { order: 2 })], ["modapi", "a", "b"]],
+    [2, [m("modapi"), m("b"), m("a")], ["modapi", "a", "b"]],
+    [3, [m("modapi"), m("a", { order: 1, load_after: ["b"] }), m("b", { order: 2 })], ["modapi", "b", "a"]],
+    [4, [m("modapi"), m("a", { order: 1, requires: { c: "*" } }), m("c", { order: 5 }), m("d", { order: 2 })], ["modapi", "d", "c", "a"]],
+    [5, [m("modapi"), m("a", { load_before: ["b"] }), m("b", { load_before: ["a"] })], "Mods must load in a circle: a -> b -> a. Remove one of their load_after / load_before / requires."],
+    [6, [m("modapi"), m("a", { load_after: ["x"] })], ["modapi", "a"]],
     [
       7,
-      [m("core"), m("tas", { order: 4 }), m("practice", { order: 2 }), m("uncapped_fps", { order: 1.5 }), m("unlock_everything", { order: 1 }), m("level_editor", { order: 3 })],
-      ["core", "unlock_everything", "uncapped_fps", "practice", "level_editor", "tas"],
+      [m("modapi"), m("tas", { order: 4 }), m("practice", { order: 2 }), m("uncapped_fps", { order: 1.5 }), m("unlock_everything", { order: 1 }), m("level_editor", { order: 3 })],
+      ["modapi", "unlock_everything", "uncapped_fps", "practice", "level_editor", "tas"],
     ],
-    [8, [m("core"), m("a", { load_before: ["core"] })], "A can't load before Sir Fallen Core."],
-    [9, [m("core"), m("a", { load_after: ["c"] }), m("b", { load_after: ["a"] }), m("c", { load_after: ["b"] }), m("d")], "Mods must load in a circle: a -> b -> c -> a. Remove one of their load_after / load_before / requires."],
-    [10, [m("core"), m("z", { order: 1 }), m("y"), m("x", { load_before: ["z"] })], ["core", "x", "z", "y"]],
+    [8, [m("modapi"), m("a", { load_before: ["modapi"] })], "A can't load before Sir Fallen Mod API."],
+    [9, [m("modapi"), m("a", { load_after: ["c"] }), m("b", { load_after: ["a"] }), m("c", { load_after: ["b"] }), m("d")], "Mods must load in a circle: a -> b -> c -> a. Remove one of their load_after / load_before / requires."],
+    [10, [m("modapi"), m("z", { order: 1 }), m("y"), m("x", { load_before: ["z"] })], ["modapi", "x", "z", "y"]],
   ];
   for (const [n, mods, want] of vectors) {
     it(`vector ${n}`, () => {
@@ -35,13 +35,13 @@ describe("load order: SPEC 6.2 test vectors", () => {
     });
   }
   it("counts duplicate edges once and ignores self-edges", () => {
-    expect(loadOrder([m("core"), m("a", { requires: { core: "*" }, load_after: ["core", "core"] }), m("b", { load_after: ["a", "b"], requires: { a: "*" } })])).toEqual(["core", "a", "b"]);
+    expect(loadOrder([m("modapi"), m("a", { requires: { modapi: "*" }, load_after: ["modapi", "modapi"] }), m("b", { load_after: ["a", "b"], requires: { a: "*" } })])).toEqual(["modapi", "a", "b"]);
   });
 });
 
 describe("resolveProfile: load order and SPEC 6.3 errors", () => {
-  const core = man("core", "1.0.0", { manifest: 2, sf_api: 2, protected: ["res://player/player.gd:jump_check"] });
-  const v2 = (id: string, extra: Partial<ModManifest> = {}) => man(id, "1.0.0", { manifest: 2, sf_api: 2, requires: { core: ">=1.0.0" }, ...extra });
+  const core = man("modapi", "1.0.0", { manifest: 2, sf_api: 2, protected: ["res://player/player.gd:jump_check"] });
+  const v2 = (id: string, extra: Partial<ModManifest> = {}) => man(id, "1.0.0", { manifest: 2, sf_api: 2, requires: { modapi: ">=1.0.0" }, ...extra });
   const on = (...ids: string[]) => {
     const p = newProfile("p");
     for (const id of ids) p.mods[id] = { enabled: true };
@@ -52,11 +52,11 @@ describe("resolveProfile: load order and SPEC 6.3 errors", () => {
   it("orders by load_after / load_before, not by id", () => {
     const r = resolveProfile(on("a", "b"), [core, v2("a", { load_after: ["b"] }), v2("b")].map(av), "");
     if (isError(r)) throw new Error(r.errors.join());
-    expect(r.order.map((x) => x.id)).toEqual(["core", "b", "a"]);
+    expect(r.order.map((x) => x.id)).toEqual(["modapi", "b", "a"]);
   });
   it("refuses a cycle and load_before core", () => {
     expect(errs(resolveProfile(on("a", "b"), [core, v2("a", { load_before: ["b"] }), v2("b", { load_before: ["a"] })].map(av), ""))).toMatch(/circle: a -> b -> a/);
-    expect(errs(resolveProfile(on("a"), [core, v2("a", { name: "Alpha", load_before: ["core"] })].map(av), ""))).toMatch(/^Alpha can't load before Sir Fallen Core\.$/);
+    expect(errs(resolveProfile(on("a"), [core, v2("a", { name: "Alpha", load_before: ["modapi"] })].map(av), ""))).toMatch(/^Alpha can't load before Sir Fallen Mod API\.$/);
   });
   it("refuses two mods claiming one thing, or adding one autoload", () => {
     expect(errs(resolveProfile(on("a", "b"), [core, v2("a", { claims: ["player_tick"] }), v2("b", { claims: ["player_tick"] })].map(av), ""))).toMatch(/both need player_tick/);
@@ -66,7 +66,7 @@ describe("resolveProfile: load order and SPEC 6.3 errors", () => {
   it("refuses replace_twice, replace_protected, class_name and steam targets", () => {
     const ext = (target: string, extra = {}) => [{ target, script: "res://sfmods/x/ext.gd", overrides: [], ...extra }];
     expect(errs(resolveProfile(on("a", "b"), [core, v2("a", { extensions: ext("res://items/spring.gd", { replaces: ["_ready"] }) }), v2("b", { extensions: ext("res://items/spring.gd", { replaces: ["_ready"] }) })].map(av), ""))).toMatch(/both replace spring\._ready/);
-    expect(errs(resolveProfile(on("a"), [core, v2("a", { extensions: ext("res://player/player.gd", { replaces: ["jump_check"] }) })].map(av), ""))).toMatch(/Core protects/);
+    expect(errs(resolveProfile(on("a"), [core, v2("a", { extensions: ext("res://player/player.gd", { replaces: ["jump_check"] }) })].map(av), ""))).toMatch(/Mod API protects/);
     expect(errs(resolveProfile(on("a"), [core, v2("a", { extensions: ext("res://levels/level_base.gd") })].map(av), ""))).toMatch(/class_name/);
     expect(errs(resolveProfile(on("a"), [core, v2("a", { extensions: ext("res://singletons/steam.gd") })].map(av), ""))).toMatch(/steam\.gd/);
   });
@@ -75,10 +75,10 @@ describe("resolveProfile: load order and SPEC 6.3 errors", () => {
     expect(isError(ok)).toBe(false);
     expect(errs(resolveProfile(on("old"), [core, man("old", "1.0.0", { extensions: [{ target: "res://items/spring.gd", script: "res://x.gd" }] })].map(av), ""))).toMatch(/old \(v1\) manifest/);
   });
-  it("refuses a mod that needs a newer SF API than Core has, and warns about v1 mods", () => {
-    expect(errs(resolveProfile(on("a"), [core, v2("a", { sf_api: 3 })].map(av), ""))).toMatch(/needs a newer Sir Fallen Core/);
+  it("refuses a mod that needs a newer SF API than Mod API has, and warns about v1 mods", () => {
+    expect(errs(resolveProfile(on("a"), [core, v2("a", { sf_api: 3 })].map(av), ""))).toMatch(/needs a newer Sir Fallen Mod API/);
     const r = resolveProfile(on("old"), [core, man("old", "1.0.0")].map(av), "");
-    expect(!isError(r) && r.warnings.join()).toMatch(/made for the old Core/);
+    expect(!isError(r) && r.warnings.join()).toMatch(/made for the old Mod API/);
   });
   it("keeps packs out of the load order, in the profile's priority order", () => {
     const pack = (id: string, extra: Partial<ModManifest> = {}) => man(id, "1.0.0", { manifest: 2, sf_api: 2, type: "pack", ...extra });
@@ -86,7 +86,7 @@ describe("resolveProfile: load order and SPEC 6.3 errors", () => {
     p.packs = ["p2", "p1"];
     const r = resolveProfile(p, [core, v2("a"), pack("p1"), pack("p2")].map(av), "");
     if (isError(r)) throw new Error(r.errors.join());
-    expect(r.order.map((x) => x.id)).toEqual(["core", "a"]);
+    expect(r.order.map((x) => x.id)).toEqual(["modapi", "a"]);
     expect(r.packs.map((x) => x.id)).toEqual(["p2", "p1"]);
     p.packs = ["bad"];
     expect(errs(resolveProfile(p, [core, v2("a"), pack("bad", { autoloads: [{ name: "X", path: "res://x.gd" }] })].map(av), ""))).toMatch(/resource pack but has code fields \(autoloads\)/);
@@ -111,10 +111,10 @@ describe("resolveProfile: load order and SPEC 6.3 errors", () => {
 });
 
 describe("overlap report (SPEC 5)", () => {
-  const core = man("core", "1.0.0", {
-    name: "Sir Fallen Core",
+  const core = man("modapi", "1.0.0", {
+    name: "Sir Fallen Mod API",
     manifest: 2,
-    extensions: [{ target: "res://items/moving_platform.gd", script: "res://sfmods/core/ext/items/moving_platform.gd", overrides: ["_ready", "_physics_process"] }],
+    extensions: [{ target: "res://items/moving_platform.gd", script: "res://sfmods/modapi/ext/items/moving_platform.gd", overrides: ["_ready", "_physics_process"] }],
   });
   const ue = man("unlock_everything", "1.0.0", {
     name: "Unlock Everything",
@@ -125,13 +125,13 @@ describe("overlap report (SPEC 5)", () => {
     const r = computeOverlap([core, ue].map((m) => ({ id: m.id, manifest: m })));
     expect(r.format).toBe(1);
     expect(r.targets["res://items/moving_platform.gd"]).toEqual({
-      chain: ["core", "unlock_everything"],
+      chain: ["modapi", "unlock_everything"],
       methods: {
         _ready: [
-          { mod: "core", how: "override" },
+          { mod: "modapi", how: "override" },
           { mod: "unlock_everything", how: "override" },
         ],
-        _physics_process: [{ mod: "core", how: "override" }],
+        _physics_process: [{ mod: "modapi", how: "override" }],
       },
     });
     expect(r.findings).toEqual([
@@ -140,8 +140,8 @@ describe("overlap report (SPEC 5)", () => {
         kind: "shared",
         target: "res://items/moving_platform.gd",
         method: "_ready",
-        mods: ["core", "unlock_everything"],
-        text: "Sir Fallen Core and Unlock Everything both change moving_platform._ready; both changes run.",
+        mods: ["modapi", "unlock_everything"],
+        text: "Sir Fallen Mod API and Unlock Everything both change moving_platform._ready; both changes run.",
       },
     ]);
   });
@@ -159,7 +159,7 @@ describe("overlap report (SPEC 5)", () => {
       ["info", "reserved_shared"], // no target sorts before a target (SPEC 5.1 sort)
       ["info", "replace_under"],
     ]);
-    expect(r.findings[0].text).toBe("Hider replaces moving_platform._ready, so Sir Fallen Core and Unlock Everything's change to it doesn't run.");
+    expect(r.findings[0].text).toBe("Hider replaces moving_platform._ready, so Sir Fallen Mod API and Unlock Everything's change to it doesn't run.");
     expect(r.findings[2].text).toBe("Hider replaces moving_platform._ready; Top's change runs on top of it.");
     expect(findingsFor(r, "unlock_everything").map((f) => f.kind)).toEqual(["replace_hides"]);
     expect(r.reserved_actions).toEqual({ countdown: ["hider", "top"] });
@@ -168,12 +168,12 @@ describe("overlap report (SPEC 5)", () => {
 
 describe("override.cfg autoload plan (SPEC 6.4)", () => {
   const core = {
-    id: "core",
+    id: "modapi",
     autoloads: [
-      { name: "SFCore", path: "res://sfmods/core/sf_core.gd", early: true },
-      { name: "TASManager", path: "res://sfmods/core/stubs/tas_manager.gd", stub: true },
+      { name: "ModAPI", path: "res://sfmods/modapi/mod_api.gd", early: true },
+      { name: "TASManager", path: "res://sfmods/modapi/stubs/tas_manager.gd", stub: true },
     ],
-    extensions: [{ target: "res://singletons/utils.gd", script: "res://sfmods/core/ext/singletons/utils.gd", autoload: "Utils" }],
+    extensions: [{ target: "res://singletons/utils.gd", script: "res://sfmods/modapi/ext/singletons/utils.gd", autoload: "Utils" }],
   };
   it("points a game autoload at the LAST link of its chain", () => {
     const b = { id: "b", autoloads: [], extensions: [{ target: "res://singletons/utils.gd", script: "res://sfmods/b/ext/singletons/utils.gd", autoload: "Utils" }] };
@@ -181,9 +181,9 @@ describe("override.cfg autoload plan (SPEC 6.4)", () => {
     expect(plan.find((a) => a.name === "Utils")!.path).toBe("res://sfmods/b/ext/singletons/utils.gd");
     expect(plan.length).toBe(2 + VANILLA_AUTOLOADS.length + 1);
   });
-  it("refuses early autoloads outside Core, SFCore from a mod, and two real autoloads of one name", () => {
-    expect(() => autoloadPlan({ profile: "p", mods: [core, { id: "x", name: "X", autoloads: [{ name: "Early", path: "res://e.gd", early: true }], extensions: [] }] })).toThrow(/only Sir Fallen Core/);
-    expect(() => autoloadPlan({ profile: "p", mods: [core, { id: "x", autoloads: [{ name: "SFCore", path: "res://e.gd" }], extensions: [] }] })).toThrow(/loader's/);
+  it("refuses early autoloads outside Mod API, ModAPI from a mod, and two real autoloads of one name", () => {
+    expect(() => autoloadPlan({ profile: "p", mods: [core, { id: "x", name: "X", autoloads: [{ name: "Early", path: "res://e.gd", early: true }], extensions: [] }] })).toThrow(/only Sir Fallen Mod API/);
+    expect(() => autoloadPlan({ profile: "p", mods: [core, { id: "x", autoloads: [{ name: "ModAPI", path: "res://e.gd" }], extensions: [] }] })).toThrow(/loader's/);
     const real = (id: string) => ({ id, name: id.toUpperCase(), autoloads: [{ name: "Thing", path: `res://sfmods/${id}/t.gd` }], extensions: [] });
     expect(() => autoloadPlan({ profile: "p", mods: [core, real("a"), real("b")] })).toThrow(/A and B both add an autoload called Thing/);
   });
@@ -204,7 +204,7 @@ describe("last launch report lines (SPEC 9.6)", () => {
     const { reportLines } = await import("../src/core/report.ts");
     const lines = reportLines({
       format: 2,
-      fail: "Core failed",
+      fail: "Mod API failed",
       overlaps: { format: 1, targets: {}, claims: {}, reserved_actions: {}, findings: [
         { severity: "warn", kind: "undeclared_override", mods: ["a"], text: "A overrides x._ready without saying so." },
         { severity: "info", kind: "shared", mods: ["a", "b"], text: "both run" },
@@ -222,7 +222,7 @@ describe("last launch report lines (SPEC 9.6)", () => {
     const { packResults } = await import("../src/core/report.ts");
     const r = packResults({
       mods: [
-        { id: "core", version: "1.0.0" },
+        { id: "modapi", version: "1.0.0" },
         { id: "blue", version: "1.0.0", type: "pack" },
         { id: "red", version: "1.0.0", type: "pack" },
         { id: "empty", version: "1.0.0", type: "pack" },
@@ -258,8 +258,8 @@ describe("last launch report lines (SPEC 9.6)", () => {
   it("no packs section without packs", async () => {
     const { packResults } = await import("../src/core/report.ts");
     expect(packResults(null)).toBeNull();
-    expect(packResults({ mods: [{ id: "core", version: "1.0.0" }] })).toBeNull();
-    expect(packResults({ mods: [{ id: "core", version: "1.0.0" }], packs: { applied: [], skipped: [], warnings: [] } })).toBeNull();
+    expect(packResults({ mods: [{ id: "modapi", version: "1.0.0" }] })).toBeNull();
+    expect(packResults({ mods: [{ id: "modapi", version: "1.0.0" }], packs: { applied: [], skipped: [], warnings: [] } })).toBeNull();
   });
 });
 

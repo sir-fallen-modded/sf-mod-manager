@@ -7,7 +7,22 @@ import type { ModManifest } from "./types.ts";
 
 export const ID_RE = /^[a-z][a-z0-9_]{1,40}$/;
 export const VERSION_RE = /^\d+\.\d+\.\d+$/;
-export const CORE_ID = "core";
+export const CORE_ID = "modapi";
+/** Mod API's id before it was renamed: older mods still name it in requires / load_after. */
+export const OLD_CORE_ID = "core";
+
+/** requires / load_after / load_before naming the old id mean Mod API. */
+function oldCoreToModApi(m: ModManifest): void {
+  const req = m.requires as Record<string, string> | undefined;
+  if (req && typeof req === "object" && OLD_CORE_ID in req) {
+    if (!(CORE_ID in req)) req[CORE_ID] = req[OLD_CORE_ID];
+    delete req[OLD_CORE_ID];
+  }
+  for (const k of ["load_after", "load_before"] as const) {
+    const l = m[k] as unknown;
+    if (Array.isArray(l)) m[k] = l.map((x) => (x === OLD_CORE_ID ? CORE_ID : x)) as never;
+  }
+}
 
 /** The SF API level a v1 manifest is read as. */
 export const V1_SF_API = 1;
@@ -65,6 +80,8 @@ export function readManifest(raw: unknown): ModManifest {
   const r = raw as Record<string, unknown>;
   if (typeof r.id !== "string" || typeof r.version !== "string") throw new Error("the manifest has no id or version");
   const m = { ...r } as unknown as ModManifest;
+  if (m.requires && typeof m.requires === "object") m.requires = { ...(m.requires as Record<string, string>) };
+  oldCoreToModApi(m);
   if (typeof m.name !== "string" || !m.name) m.name = m.id;
   if (typeof m.description !== "string") m.description = "";
   if (m.licence === undefined && typeof r.license === "string") m.licence = r.license;
@@ -119,10 +136,10 @@ export function checkManifest(raw: unknown, opts: { local?: boolean } = {}): str
     if (!m.requires || typeof m.requires !== "object" || Array.isArray(m.requires)) p.push("requires must be {id: range}");
     else for (const [d, r] of Object.entries(m.requires)) if (typeof r !== "string" || !validRange(r)) p.push(`requires ${d}: bad version range`);
   }
-  if (Array.isArray(m.load_before) && m.load_before.includes(CORE_ID)) p.push("load_before must not contain core");
+  if (Array.isArray(m.load_before) && m.load_before.includes(CORE_ID)) p.push("load_before must not contain modapi");
   if (m.order !== undefined && typeof m.order !== "number") p.push("order must be a number");
   if (!isCore) {
-    for (const k of ["hidden", "required", "protected"]) if (m[k] !== undefined) p.push(`${k} is for Sir Fallen Core only`);
+    for (const k of ["hidden", "required", "protected"]) if (m[k] !== undefined) p.push(`${k} is for Sir Fallen Mod API only`);
   }
   if (m.type === "pack") {
     for (const k of PACK_FORBIDDEN) if (m[k] !== undefined && !(Array.isArray(m[k]) && (m[k] as unknown[]).length === 0) && !(k === "flags" && m[k] && typeof m[k] === "object" && Object.keys(m[k] as object).length === 0)) p.push(`a resource pack can't have ${k}`);
@@ -134,7 +151,7 @@ export function checkManifest(raw: unknown, opts: { local?: boolean } = {}): str
       for (const a of m.autoloads as Record<string, unknown>[]) {
         if (!a || typeof a.name !== "string" || typeof a.path !== "string" || !a.path.startsWith("res://")) p.push("each autoload needs a name and a res:// path");
         else if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(a.name)) p.push(`autoload ${JSON.stringify(a.name)}: the name must be letters, digits and _`);
-        else if (a.early && !isCore) p.push(`autoload ${a.name}: early is for Sir Fallen Core only`);
+        else if (a.early && !isCore) p.push(`autoload ${a.name}: early is for Sir Fallen Mod API only`);
         else if (a.stub) p.push(`autoload ${a.name}: stub is v1 only`);
       }
   }
@@ -148,7 +165,7 @@ export function checkManifest(raw: unknown, opts: { local?: boolean } = {}): str
         }
         if (!Array.isArray(e.overrides)) p.push(`extension of ${e.target}: overrides is missing (may be [])`);
         if (e.replaces !== undefined && !Array.isArray(e.replaces)) p.push(`extension of ${e.target}: replaces must be a list`);
-        if (!isCore && (e.replace !== undefined || e.manual !== undefined)) p.push(`extension of ${e.target}: replace/manual are for Sir Fallen Core only`);
+        if (!isCore && (e.replace !== undefined || e.manual !== undefined)) p.push(`extension of ${e.target}: replace/manual are for Sir Fallen Mod API only`);
       }
   }
   if (m.flags !== undefined && (typeof m.flags !== "object" || m.flags === null || Array.isArray(m.flags))) p.push("flags must be {name: true/false}");

@@ -19,7 +19,7 @@ function signed(idx: unknown) {
   const text = JSON.stringify(idx);
   return JSON.stringify({ index: text, sig: nodeSign("sha256", Buffer.from(text), privateKey).toString("base64") });
 }
-const v2man = (id: string, extra = {}) => man(id, "1.0.0", { manifest: 2, sf_api: 2, description: "A mod.", authors: ["me"], requires: { core: ">=1.0.0" }, ...extra });
+const v2man = (id: string, extra = {}) => man(id, "1.0.0", { manifest: 2, sf_api: 2, description: "A mod.", authors: ["me"], requires: { modapi: ">=1.0.0" }, ...extra });
 const tasZip = makeZip({ "sfmods/tas/manifest.json": JSON.stringify(v2man("tas")) });
 function v2index(seq: number, extra: Partial<ModIndex> = {}): ModIndex {
   return {

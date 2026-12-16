@@ -64,7 +64,7 @@ def collect(root):
     notes = []
     entries = {}
     for mid, mf in sorted(mods.items()):
-        if mid == "core":
+        if mid == "modapi":
             notes.append("core: never listed (it ships in the manager)")
             continue
         for v in mf.get("versions", []):

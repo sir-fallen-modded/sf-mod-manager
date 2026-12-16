@@ -1024,7 +1024,7 @@ def _check_load(col, file, line, text_l, t, args, consts, mod, mod_paths, ext_sc
             col.add("dyn.code", file, line, text_l, "Loads a script from user://: %s" % lit)
         elif not _inside_mod(lit, mod_paths):
             m = re.match(r"^res://sfmods/([^/]+)/", lit)
-            if m and m.group(1) not in ("core", mod.id):
+            if m and m.group(1) not in ("modapi", mod.id):
                 col.add("load.path", file, line, text_l,
                         "Loads another mod's script (%s); the mod must `requires` it." % m.group(1),
                         severity="warn", allowable=True)
@@ -1174,7 +1174,7 @@ def scan_files(col, rules, mod):
     ext_scripts = {e.get("script") for e in exts if isinstance(e, dict)}
     own = "sfmods/%s/" % mid
     manifest_path = own + "manifest.json"
-    is_core = mid == "core"
+    is_core = mid == "modapi"
 
     for rule, f, text, msg, sev, alw in mod.layout:
         col.add(rule, f, 0, text, msg, severity=sev, allowable=alw)
@@ -1207,7 +1207,7 @@ def scan_files(col, rules, mod):
         elif "/" not in path and base in ("project.godot", "override.cfg", "export_presets.cfg", "project.binary"):
             col.add("layout", path, 0, path, "Game settings file: never in a mod.", allowable=False)
         elif low.endswith(".remap") and not is_core:
-            col.add("layout", path, 0, path, ".remap files redirect game files: Core only.", allowable=False)
+            col.add("layout", path, 0, path, ".remap files redirect game files: Mod API only.", allowable=False)
         elif not is_core and path in game_paths:
             col.add("layout", path, 0, path, "Replaces a game file. Extend it instead (SPEC 2).", allowable=False)
         elif not path.startswith(own) and not path.startswith(".godot/imported/"):
@@ -1265,7 +1265,7 @@ def apply_allow(result, allow, author_allow=None, mod_id=None):
         for a in allow:
             if fnmatch.fnmatchcase(f["key"], a["key"]):
                 used.add(a["key"])
-                if f["allowable"] or mod_id == "core":
+                if f["allowable"] or mod_id == "modapi":
                     f["allowed_by"] = a.get("by") or "?"
                     f["allowed_why"] = a.get("why", "")
                 else:

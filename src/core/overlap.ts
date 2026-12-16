@@ -76,7 +76,7 @@ export interface OverlapMod {
   manifest: ModManifest;
 }
 
-/** mods: the code mods in load order (Core first). */
+/** mods: the code mods in load order (Mod API first). */
 export function computeOverlap(mods: OverlapMod[]): OverlapReport {
   const name = new Map(mods.map((m) => [m.id, m.manifest.name || m.id]));
   const N = (id: string) => name.get(id) ?? id;
@@ -91,7 +91,7 @@ export function computeOverlap(mods: OverlapMod[]): OverlapReport {
       if (m.id === CORE_ID && (e.replace || e.target === STEAM_SCRIPT)) continue;
       if (m.id !== CORE_ID) {
         if (e.target === STEAM_SCRIPT) {
-          add({ severity: "error", kind: "steam_target", target: e.target, mods: [m.id], text: `${N(m.id)} changes steam.gd. Only Sir Fallen Core may.` });
+          add({ severity: "error", kind: "steam_target", target: e.target, mods: [m.id], text: `${N(m.id)} changes steam.gd. Only Sir Fallen Mod API may.` });
           continue;
         }
         if (CLASS_NAME_SCRIPTS.has(e.target)) {
@@ -100,7 +100,7 @@ export function computeOverlap(mods: OverlapMod[]): OverlapReport {
             kind: "class_name_target",
             target: e.target,
             mods: [m.id],
-            text: `${N(m.id)} changes ${fn(e.target)}.gd, which mods can't change (it has a class_name). It needs a Sir Fallen Core hook instead.`,
+            text: `${N(m.id)} changes ${fn(e.target)}.gd, which mods can't change (it has a class_name). It needs a Sir Fallen Mod API hook instead.`,
           });
           continue;
         }
@@ -125,7 +125,7 @@ export function computeOverlap(mods: OverlapMod[]): OverlapReport {
             target,
             method,
             mods: [r.mod],
-            text: `${N(r.mod)} replaces ${where}, which Sir Fallen Core protects (everyone must get Core's fix there).`,
+            text: `${N(r.mod)} replaces ${where}, which Sir Fallen Mod API protects (everyone must get Mod API's fix there).`,
           });
         }
       }

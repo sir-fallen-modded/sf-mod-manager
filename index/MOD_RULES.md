@@ -14,13 +14,13 @@ A mod that breaks one of these is refused, or pulled from the list if it is
 already there.
 
 1. **No paid DLC.** A mod must never unlock paid DLC (the Phoenix DLC, its door,
-   Supporter items), directly or by unlocking "everything" in a loop. Core resets
+   Supporter items), directly or by unlocking "everything" in a loop. Mod API resets
    DLC items to what Steam says you own on every scene change.
 2. **No leaderboard abuse.** Modded runs never reach the game's Steam
    leaderboards or achievements. A mod must not try to get round the Steam gate,
    write Steam stats, or upload scores. A mod that changes how the game plays
    (speed, physics, inputs, timers, checkpoints, save states) must mark its runs
-   as assisted (`SFCore.register_mode`). A mod with its own boards keeps them
+   as assisted (`ModAPI.register_mode`). A mod with its own boards keeps them
    separate from the game's.
 3. **Nothing taken without permission.** No art, sound, music, fonts or code
    from other games or other people unless you have their permission, and the
@@ -48,7 +48,7 @@ already there.
   has, or one another mod ships.
 - Names you add to game scripts start with `<your mod id>_`.
 - Inside a link, use plain names only for the game's members and your own.
-  Something another mod (or Core) adds to the same game script: `get("name")`,
+  Something another mod (or Mod API) adds to the same game script: `get("name")`,
   `call("name")`, or the SF API. (Godot checks a link against the game's
   script, not the links under it; see sf-sdk/DESIGN.md "What a link can see".)
 - Files: only your own `user://` files. Never write `res://`. Leave the game's

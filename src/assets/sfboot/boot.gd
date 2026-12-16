@@ -6,34 +6,40 @@ extends Node
 ## before any of the game's own. In _init, before any game script has run, it:
 ##
 ##   1. reads the launch file (a plain file read), then checks the game is using
-##      the modded save folder that file names (SirFallenModded, or
+##      the mods' data folder that file names as user:// (SirFallenModded, or
 ##      SirFallenModdedNext for the workspace build) and that no game autoload
 ##      has started yet. Otherwise it stops the game before anything can touch a
-##      save or Steam;
+##      save or Steam. The game's own save is the real one (%APPDATA%\SirFallen)
+##      when the launch file says "game_save": "SirFallen" (Mod API's
+##      SaveAndLoad link moves the save and settings paths there); an agent's
+##      test launch keeps it in user:// (SirFallenModdedAgent);
 ##   2. lists each mod zip before mounting it (no native libraries, no "..", a
 ##      resource pack only pictures, sounds and fonts), checks its sha256, mounts
 ##      it and reads its manifest (v1 manifests are read the v2 way);
-##   3. checks the mods together: the SF API level Core provides, claims, replaced
-##      functions (two mods can't replace one; nobody replaces what Core protects);
+##   3. checks the mods together: the SF API level Mod API provides, claims, replaced
+##      functions (two mods can't replace one; nobody replaces what Mod API protects);
 ##   4. applies resource packs (sfboot/packs.gd). Before any chain: packs carry
 ##      no code and packs.gd names no game script, so nothing in it depends on
 ##      the chains, and game scripts the chains compile then preload the packs'
 ##      pictures and sounds instead of the game's;
-##   5. installs the LOWER links of every autoload chain (e.g. Core's Stats
+##   5. installs the LOWER links of every autoload chain (e.g. Mod API's Stats
 ##      link under a mod's), because the next step names autoloads;
 ##   6. puts the Steam gate in front of GlobalSteam (singletons/steam.gd): every
-##      method that writes to Steam (achievements, stats, leaderboard and ghost
-##      uploads, lobbies) is replaced by one that only logs the call. The gate is
+##      method that writes to Steam (leaderboard and ghost uploads, lobbies) is
+##      replaced by one that only logs the call. Achievements and stats
+##      (PROGRESS_METHODS) go through when the launch file allows them
+##      ("steam_progress") and progress counts (Mod API: no assisted mode such as
+##      TAS or practice this run, and not a Level Editor level). The gate is
 ##      generated from the live script's own method list, so it fits whatever
 ##      steam.gd the Steam build ships (its pack is encrypted; we can't read it).
 ##      Loading steam.gd compiles the top links of the autoloads it names
 ##      (Stats, SaveAndLoad, MPManager, RaceManager), on top of step 5's links;
-##   7. chains the rest in load order, Core's at the bottom, parents before
+##   7. chains the rest in load order, Mod API's at the bottom, parents before
 ##      children: each link compiles against the one under it, then takes over
 ##      the script's path (SPEC.md section 2), and reports drift and overlaps;
 ##   8. writes sf_report.json for the manager.
 ##
-## It never writes a save. Anything unsafe stops the game with a message box.
+## It never writes a save itself. Anything unsafe stops the game with a message box.
 
 const LOADER_VERSION := "1.0.0"
 const REPORT_FORMAT := 2
@@ -70,6 +76,14 @@ const REQUIRED_GATES := [
 const GATE_PATTERN := "(?i)(achiev|upload|submit|set_stat|setstat|store_?stat|file_?write|file_?share|attach|lobby|auto_online_connect|create_?leaderboard)"
 # Never gated: reads, and engine callbacks.
 const NEVER_GATE_PATTERN := "(?i)(^|_)(get|is|has)_|^(request|download|find|_init$|_ready$|_enter_tree$|_exit_tree$|_process$|_physics_process$|_notification$|_input$|_unhandled_input$)"
+# Achievements and stats: to Steam when the launch allows it ("steam_progress")
+# and progress counts (ModAPI.progress_counts: not an assisted run, not a Level
+# Editor level); otherwise only logged.
+const PROGRESS_METHODS := ["setAchievement", "steam_set_stat_int"]
+# The real save folder (in %APPDATA%) the launch file may name as "game_save".
+const GAME_SAVE_DIR := "SirFallen"
+## The agents' test folder: never the real save, never achievements.
+const AGENT_USER_DIR := "SirFallenModdedAgent"
 # Allowed, except for these first arguments: find_leaderboard() is find-OR-CREATE
 # on Steam, so a board named after a modded level would be created there.
 const ARG_GUARDS := {"find_leaderboard": "custom"}
@@ -80,7 +94,7 @@ var report_path := ""
 var blocked_calls: Array = []
 var gate_script: GDScript = null
 ## Manifests (read the v2 way) in launch order: code mods in load order, then
-## resource packs, highest priority first. SFCore reads this and the vars below.
+## resource packs, highest priority first. ModAPI reads this and the vars below.
 var mods: Array = []
 var flags := {}
 var configs := {}
@@ -94,6 +108,8 @@ var _ext_scripts := {}       # target path -> top link installed
 var _findings: Array = []    # overlap findings (SPEC 5.2)
 var _overlap_targets := {}
 var _want_user_dir := V1_USER_DIR
+var _game_save := ""            # "" (saves stay in user://) or GAME_SAVE_DIR
+var _steam_progress := false    # achievements and stats may reach Steam
 
 
 func _init() -> void:
@@ -136,7 +152,7 @@ func _init() -> void:
 			break
 		before.append("%s (%s)" % [n.trim_prefix("autoload/"), str(ProjectSettings.get_setting(n)).trim_prefix("*")])
 	# (No compile probe here: compiling a script that names Utils/Stats before
-	# the mod zips are mounted fails, because those autoloads point at Core's
+	# the mod zips are mounted fails, because those autoloads point at Mod API's
 	# extensions inside the zips, and Godot then marks every script depending on
 	# them as broken. Stage 3, 2026-12-06. The order above is reliable: stage 1.)
 	report["autoloads_before_boot"] = before
@@ -155,11 +171,11 @@ func _init() -> void:
 	#    scripts they compile preload the packs' files (SPEC_NOTES [3a] 7.4).
 	if not _apply_packs():
 		return
-	# 4. The lower links of every autoload chain (Core's Stats link under a
+	# 4. The lower links of every autoload chain (Mod API's Stats link under a
 	#    mod's). The gate loads steam.gd, which names Stats, SaveAndLoad,
 	#    MPManager and RaceManager: naming an autoload compiles its TOP link,
 	#    and that link must find every link under it in place, or it binds to
-	#    the game's script and skips Core's (agent test 1.3, 2026-12-13).
+	#    the game's script and skips Mod API's (agent test 1.3, 2026-12-13).
 	if not _install_autoload_bases():
 		return
 	# 5. The gate goes in before any mod's extension of steam.gd, so it sits
@@ -193,8 +209,25 @@ func blocked(method: String, args: Array) -> void:
 	_write_report()
 
 
-# SFCore calls this once the game's own autoloads (and Steam) are up, and again
+# ModAPI calls this once the game's own autoloads (and Steam) are up, and again
 # when a mod registers a hook later: its registrations and warnings.
+# The real save folder (absolute), or "" when the game's save stays in user://.
+func game_save_dir() -> String:
+	if _game_save == "":
+		return ""
+	return OS.get_data_dir().path_join(_game_save)
+
+
+# The gate asks this before an achievement or stat reaches Steam.
+func steam_progress_allowed() -> bool:
+	if not _steam_progress:
+		return false
+	var api = Engine.get_main_loop().root.get_node_or_null("ModAPI") if Engine.get_main_loop() is SceneTree else null
+	if api != null and api.has_method("progress_counts"):
+		return bool(api.progress_counts())   # not assisted, not a Level Editor level
+	return api != null and api.has_method("run_assisted") and not api.run_assisted()
+
+
 func mod_ready(info: Dictionary) -> void:
 	report["after_startup"] = info
 	var regs = info.get("registrations")
@@ -240,6 +273,8 @@ func _read_launch() -> bool:
 		edition = str(data.get("edition", "next"))
 		server_url = str(data.get("server", ""))
 		_want_user_dir = str(data.get("user_dir", ""))
+		_game_save = str(data.get("game_save", ""))
+		_steam_progress = data.get("steam_progress", false) == true
 	else:
 		edition = "live"
 		server_url = ""
@@ -249,6 +284,15 @@ func _read_launch() -> bool:
 	if not USER_DIRS.has(_want_user_dir):
 		_fail("The launch file asks for the save folder \"%s\", which isn't a modded one. Stopping before the game touches any save." % _want_user_dir)
 		return false
+	if _game_save != "" and _game_save != GAME_SAVE_DIR:
+		_fail("The launch file names \"%s\" as the game's save folder; only %s is allowed. Stopping before the game touches any save." % [_game_save, GAME_SAVE_DIR])
+		return false
+	# An agent's test launch never uses the real save or reaches achievements.
+	if _want_user_dir == AGENT_USER_DIR:
+		_game_save = ""
+		_steam_progress = false
+	report["game_save"] = _game_save
+	report["steam_progress"] = _steam_progress
 	configs = data.get("configs", {}) if data.get("configs", {}) is Dictionary else {}
 	return true
 
@@ -273,7 +317,7 @@ func _zip_problem(zip: String, mid: String, typ: String, is_core := false) -> St
 			return "it contains files of the mod loader itself (%s)" % f
 		# SPEC 1.6: no file the game has (e.g. singletons/steam.gd.remap would
 		# put another steam.gd under the gate's feet) and none an earlier mod
-		# (Core first) already mounted. Only Core replaces game files.
+		# (Mod API first) already mounted. Only Mod API replaces game files.
 		if not is_core and FileAccess.file_exists("res://" + f):
 			return "it has a file that the game or another mod already has (%s)" % f
 		if typ == "pack":
@@ -347,14 +391,14 @@ func _mount_mods() -> bool:
 		var mid := str(m.get("id", ""))
 		var typ := str(m.get("type", "code"))
 		var zip := str(m.get("zip", ""))
-		# One zip per id, and only the first entry may be Core (_check_mods
+		# One zip per id, and only the first entry may be Mod API (_check_mods
 		# wants it first): a second copy would mount over the first's files.
 		for done in mounted:
 			if str(done["id"]) == mid:
 				_fail("The launch file lists %s twice. Update the mod manager." % mid)
 				return false
-		if mid == "core" and not mounted.is_empty():
-			_fail("Sir Fallen Core must come first in the launch file. Update the mod manager.")
+		if mid == "modapi" and not mounted.is_empty():
+			_fail("Sir Fallen Mod API must come first in the launch file. Update the mod manager.")
 			return false
 		if zip.is_relative_path():
 			zip = exe_dir.path_join(zip)
@@ -365,7 +409,7 @@ func _mount_mods() -> bool:
 		if sha != str(m.get("sha256", "")).to_lower():
 			_fail("A mod file does not match its checksum: %s\nThe manager will download it again." % zip)
 			return false
-		var why := _zip_problem(zip, mid, typ, mid == "core" and mounted.is_empty())
+		var why := _zip_problem(zip, mid, typ, mid == "modapi" and mounted.is_empty())
 		if why != "":
 			_fail("The mod file for %s was refused: %s.\n%s" % [mid, why, zip])
 			return false
@@ -398,8 +442,8 @@ func _mount_mods() -> bool:
 # --- the mods together ----------------------------------------------------------
 
 func _mod_name(mid: String) -> String:
-	if mid == "core":
-		return "Sir Fallen Core"
+	if mid == "modapi":
+		return "Sir Fallen Mod API"
 	for m in mods:
 		if str(m.get("id", "")) == mid:
 			return str(m.get("name", mid))
@@ -427,10 +471,10 @@ func _finding(severity: String, kind: String, text: String, ids: Array, target :
 func _refuse(kind: String, text: String, ids: Array, target := "", method := "") -> void:
 	_finding("error", kind, text, ids, target, method)
 	_write_overlaps()
-	# Core can't be turned off, so with one other mod that is the one to turn off.
+	# Mod API can't be turned off, so with one other mod that is the one to turn off.
 	var others := []
 	for i in ids:
-		if str(i) != "core" and not others.has(str(i)):
+		if str(i) != "modapi" and not others.has(str(i)):
 			others.append(str(i))
 	if others.size() == 1:
 		_fail(text + "\n\nTurn %s off in the mod manager." % _mod_name(others[0]))
@@ -439,8 +483,8 @@ func _refuse(kind: String, text: String, ids: Array, target := "", method := "")
 
 
 func _check_mods() -> bool:
-	if mods.is_empty() or str(mods[0].get("id", "")) != "core":
-		_fail("Sir Fallen Core must come first in the launch file. Update the mod manager.")
+	if mods.is_empty() or str(mods[0].get("id", "")) != "modapi":
+		_fail("Sir Fallen Mod API must come first in the launch file. Update the mod manager.")
 		return false
 	core_api = int(mods[0].get("sf_api", 1))
 	report["api"] = core_api
@@ -449,16 +493,16 @@ func _check_mods() -> bool:
 	var autoload_owner := {}
 	for man in mods:
 		var mid := str(man["id"])
-		if mid != "core" and int(man.get("sf_api", 1)) > core_api:
-			_fail("%s needs a newer Sir Fallen Core (SF API %d; this one has %d). Update the mod manager." % [_mod_name(mid), int(man.get("sf_api", 1)), core_api])
+		if mid != "modapi" and int(man.get("sf_api", 1)) > core_api:
+			_fail("%s needs a newer Sir Fallen Mod API (SF API %d; this one has %d). Update the mod manager." % [_mod_name(mid), int(man.get("sf_api", 1)), core_api])
 			return false
 		if str(man["type"]) == "pack":
 			if not (man["extensions"] as Array).is_empty() or not (man["autoloads"] as Array).is_empty():
 				_fail("%s is a resource pack but has code in its manifest." % _mod_name(mid))
 				return false
 			continue
-		if int(man["_v"]) < 2 and mid != "core" and not (man["extensions"] as Array).is_empty():
-			_fail("%s was made for the old Core and extends game scripts; only Core could then. Update the mod." % _mod_name(mid))
+		if int(man["_v"]) < 2 and mid != "modapi" and not (man["extensions"] as Array).is_empty():
+			_fail("%s was made for the old Mod API and extends game scripts; only Mod API could then. Update the mod." % _mod_name(mid))
 			return false
 		for c in man["claims"]:
 			var cn := str(c)
@@ -494,12 +538,12 @@ func _check_mods() -> bool:
 		if (reserved_by[an] as Array).size() > 1:
 			_finding("info", "reserved_shared", "%s both reserve the \"%s\" keys." % [_names(reserved_by[an]), an], reserved_by[an])
 	# Replaced functions (SPEC 5.3): two mods can't replace one; nobody
-	# replaces a function Core protects (the fixes everyone gets).
+	# replaces a function Mod API protects (the fixes everyone gets).
 	var protected: Array = mods[0].get("protected", [])
 	var replacer := {}
 	for man in mods:
 		var mid := str(man["id"])
-		if mid == "core":
+		if mid == "modapi":
 			continue
 		for e in man["extensions"]:
 			if not (e is Dictionary):
@@ -511,7 +555,7 @@ func _check_mods() -> bool:
 			for f in reps:
 				var key := "%s:%s" % [t, str(f)]
 				if protected.has(key):
-					_refuse("replace_protected", "%s replaces %s.%s, which Sir Fallen Core protects (a fix everyone gets)." % [_mod_name(mid), _stem(t), f], [mid], t, str(f))
+					_refuse("replace_protected", "%s replaces %s.%s, which Sir Fallen Mod API protects (a fix everyone gets)." % [_mod_name(mid), _stem(t), f], [mid], t, str(f))
 					return false
 				if replacer.has(key) and replacer[key] != mid:
 					_refuse("replace_twice", "%s both replace %s.%s; only one can." % [_names([replacer[key], mid]), _stem(t), f], [replacer[key], mid], t, str(f))
@@ -522,7 +566,7 @@ func _check_mods() -> bool:
 
 # --- the Steam gate -----------------------------------------------------------
 
-var steam_ext_script: Script = null   # Core's extension of steam.gd, under the gate
+var steam_ext_script: Script = null   # Mod API's extension of steam.gd, under the gate
 
 
 func _install_gate() -> bool:
@@ -535,35 +579,35 @@ func _install_gate() -> bool:
 
 	# steam.gd has a class_name (Steam_Client). In this Godot build, nothing may
 	# be compiled against a class_name script after its path is taken over
-	# (mod-poc lab, 2026-12-06). So Core's extension of it is compiled NOW,
+	# (mod-poc lab, 2026-12-06). So Mod API's extension of it is compiled NOW,
 	# against the game's script, and the gate is generated on top of it and is
 	# the only thing that takes over the path:
-	#     gate (outermost)  ->  Core's steam extension  ->  the game's steam.gd
-	# Write methods Core's extension overrides itself are left to it ("delegated");
+	#     gate (outermost)  ->  Mod API's steam extension  ->  the game's steam.gd
+	# Write methods Mod API's extension overrides itself are left to it ("delegated");
 	# it must block them itself (it routes mod boards elsewhere, never to Steam).
 	var parent: Script = game_steam
 	var parent_path := STEAM_SCRIPT
 	var delegated := []
-	var core_own := []    # every method Core's extension defines itself
+	var core_own := []    # every method Mod API's extension defines itself
 	for man in mods:
 		for e in man.get("extensions", []):
 			if str(e.get("target", "")) != STEAM_SCRIPT:
 				continue
-			if str(man.get("id", "")) != "core" or parent != game_steam:
-				_fail("Only Core may extend steam.gd (found %s). Stopping." % man.get("id", "?"))
+			if str(man.get("id", "")) != "modapi" or parent != game_steam:
+				_fail("Only Mod API may extend steam.gd (found %s). Stopping." % man.get("id", "?"))
 				return false
 			var ext := load(str(e.get("script", ""))) as Script
 			if ext == null or not ext.can_instantiate() or ext.get_base_script() != game_steam:
-				_fail("Core's extension of steam.gd did not compile against this game version (see godot.log). Stopping, so nothing reaches Steam.")
+				_fail("Mod API's extension of steam.gd did not compile against this game version (see godot.log). Stopping, so nothing reaches Steam.")
 				return false
 			parent = ext
 			parent_path = str(e["script"])
 			steam_ext_script = ext
-			# Every function Core's extension defines, overrides included:
+			# Every function Mod API's extension defines, overrides included:
 			# read from its source. (_own_methods() leaves overrides out, since
 			# get_script_method_list() lists the base's methods too, so the
-			# uploads and find_leaderboard Core handles were gated on top of
-			# it and never reached Core: mod boards got no uploads and
+			# uploads and find_leaderboard Mod API handles were gated on top of
+			# it and never reached Mod API: mod boards got no uploads and
 			# "custom..." boards never answered.)
 			core_own = _defined_funcs(ext.source_code)
 			if core_own.is_empty():
@@ -574,6 +618,7 @@ func _install_gate() -> bool:
 
 	var all_names := []
 	var gated := []
+	var progress := []
 	var guarded := []
 	var skipped_static := []
 	var seen := {}
@@ -591,7 +636,7 @@ func _install_gate() -> bool:
 				skipped_static.append(mname)
 			continue
 		if ARG_GUARDS.has(mname) and (m.get("args", []) as Array).size() >= 1:
-			# Core's extension overrides it itself: it sends mod boards
+			# Mod API's extension overrides it itself: it sends mod boards
 			# ("custom...") to their provider and never to Steam, and the rest to
 			# the game. Guarding it here blocked that routing too, so a level
 			# editor level's leaderboard waited for a 6 s refresh (2026-12-10).
@@ -603,16 +648,21 @@ func _install_gate() -> bool:
 			continue
 		if never_re.search(mname) != null or gate_re.search(mname) == null:
 			continue
+		if PROGRESS_METHODS.has(mname):
+			src += _gate_func(m, "", true)
+			progress.append(mname)
+			continue
 		src += _gate_func(m, "")
 		gated.append(mname)
 	report["steam_methods"] = all_names
 	report["gated"] = gated
+	report["gated_progress"] = progress
 	report["guarded"] = guarded
 	report["gate_skipped_static"] = skipped_static
 	report["gate_delegated_to_core"] = delegated
 	var missing := []
 	for n in REQUIRED_GATES:
-		if not gated.has(n) and not delegated.has(n):
+		if not gated.has(n) and not progress.has(n) and not delegated.has(n):
 			missing.append(n)
 	if not missing.is_empty():
 		report["gate_source"] = src
@@ -634,7 +684,7 @@ func _install_gate() -> bool:
 	return true
 
 
-func _gate_func(m: Dictionary, guard_prefix: String) -> String:
+func _gate_func(m: Dictionary, guard_prefix: String, progress := false) -> String:
 	var args: Array = m.get("args", [])
 	var defaults: Array = m.get("default_args", [])
 	var first_default := args.size() - defaults.size()
@@ -658,6 +708,11 @@ func _gate_func(m: Dictionary, guard_prefix: String) -> String:
 		head += " -> " + ret_t
 	var block := "\tEngine.get_meta(\"sfboot\").blocked(\"%s\", [%s])\n" % [m["name"], ", ".join(names)]
 	block += "\treturn\n" if is_void else "\treturn %s\n" % _default_literal(ret)
+	if progress:
+		# achievements and stats: through when allowed, else logged like the rest
+		var pbody := "\tif Engine.get_meta(\"sfboot\").steam_progress_allowed():\n"
+		pbody += ("\t\tsuper(%s)\n\t\treturn\n" if is_void else "\t\treturn super(%s)\n") % ", ".join(names)
+		return head + ":\n" + pbody + block + "\n"
 	if guard_prefix == "":
 		return head + ":\n" + block + "\n"
 	var body := "\tif str(p0).begins_with(\"%s\"):\n" % guard_prefix
@@ -786,10 +841,10 @@ func _install_autoload_bases() -> bool:
 
 	# 1-2. Collect the links per game script, in load order, and refuse what
 	#      can't be chained -- before compiling anything.
-	var groups := {}         # target -> [{"man", "e"}], bottom (Core) first
+	var groups := {}         # target -> [{"man", "e"}], bottom (Mod API) first
 	var group_order := []    # targets in the order they first appear
 	var depth_hint := {}     # target -> depth from the decompile (sfmod build)
-	var replacements := []   # Core's full replacements of class_name scripts
+	var replacements := []   # Mod API's full replacements of class_name scripts
 	for man in mods:
 		if str(man.get("type", "code")) != "code":
 			continue
@@ -799,21 +854,21 @@ func _install_autoload_bases() -> bool:
 				continue
 			var target := str(e.get("target", ""))
 			var script_path := str(e.get("script", ""))
-			# Full replacements (Core only; class_name scripts): Core's
-			# <target>.remap points the game at Core's copy. Check it took effect.
+			# Full replacements (Mod API only; class_name scripts): Mod API's
+			# <target>.remap points the game at Mod API's copy. Check it took effect.
 			# (Checked after the chains: compiling them names autoloads.)
 			if e.has("replace"):
-				if mid != "core":
-					failed.append({"mod": mid, "script": str(e["replace"]), "why": "only Core may replace a game script"})
+				if mid != "modapi":
+					failed.append({"mod": mid, "script": str(e["replace"]), "why": "only Mod API may replace a game script"})
 				else:
 					replacements.append(e)
 				continue
 			if target == STEAM_SCRIPT:
-				if mid == "core":
+				if mid == "modapi":
 					installed.append(script_path)   # already under the gate (_install_gate)
 				else:
-					_finding("error", "steam_target", "%s extends steam.gd; only Sir Fallen Core may." % _mod_name(mid), [mid], target)
-					failed.append({"mod": mid, "script": script_path, "why": "only Core may extend steam.gd"})
+					_finding("error", "steam_target", "%s extends steam.gd; only Sir Fallen Mod API may." % _mod_name(mid), [mid], target)
+					failed.append({"mod": mid, "script": script_path, "why": "only Mod API may extend steam.gd"})
 				continue
 			if class_name_paths.has(target):
 				_finding("error", "class_name_target", "%s extends %s.gd, which has a class_name; mods can only reach it through the SF API." % [_mod_name(mid), _stem(target)], [mid], target)
@@ -864,7 +919,7 @@ func _install_autoload_bases() -> bool:
 			other_groups.append(target)
 	al_groups.sort()
 	# 4a. Every lower link of every autoload chain (now, before the gate).
-	#    Naming an autoload anywhere (Core's Stats link names Stats, SFCore and
+	#    Naming an autoload anywhere (Mod API's Stats link names Stats, ModAPI and
 	#    RaceManager, and those name Stats again) makes Godot compile the
 	#    script ProjectSettings has for it, i.e. the chain's TOP link, which
 	#    would then bind to the game's script before the links under it are in
@@ -937,9 +992,9 @@ func _install_extensions() -> bool:
 		var target := str(e.get("target", ""))
 		var rs := load(target) as GDScript
 		if rs == null or not rs.can_instantiate():
-			failed.append({"mod": "core", "script": str(e["replace"]), "why": "did not compile (see godot.log)"})
+			failed.append({"mod": "modapi", "script": str(e["replace"]), "why": "did not compile (see godot.log)"})
 		elif not rs.source_code.contains("GENERATED by sir-fallen-sdk"):
-			failed.append({"mod": "core", "script": str(e["replace"]), "why": "the game still uses its own " + target + " (the .remap didn't take)"})
+			failed.append({"mod": "modapi", "script": str(e["replace"]), "why": "the game still uses its own " + target + " (the .remap didn't take)"})
 		else:
 			installed.append(str(e["replace"]))
 	var chains: Dictionary = ctx["chain"]
@@ -970,9 +1025,9 @@ func _install_extensions() -> bool:
 		if parent == null:
 			continue
 		if link_set.has(parent) and not top_set.has(parent):
-			failed.append({"mod": "core", "script": str(t), "why": "it was loaded before all its parent script's extensions were installed (load order)"})
+			failed.append({"mod": "modapi", "script": str(t), "why": "it was loaded before all its parent script's extensions were installed (load order)"})
 		elif not link_set.has(parent) and parent.resource_path == "":
-			failed.append({"mod": "core", "script": str(t), "why": "its parent script was loaded before the parent's extension (load order)"})
+			failed.append({"mod": "modapi", "script": str(t), "why": "its parent script was loaded before the parent's extension (load order)"})
 	if not failed.is_empty():
 		return _extension_failures(installed, failed, drift, chains)
 	report["extensions"] = installed
@@ -1040,7 +1095,7 @@ func _install_link(target: String, i: int, ctx: Dictionary) -> String:
 			continue
 		if NEVER_SUPER.has(f):
 			continue
-		var how := "replace" if (decl_rep.has(f) and mid != "core") else "override"
+		var how := "replace" if (decl_rep.has(f) and mid != "modapi") else "override"
 		if how == "replace":
 			reps.append(f)
 		else:
@@ -1050,7 +1105,7 @@ func _install_link(target: String, i: int, ctx: Dictionary) -> String:
 		methods[f] = lst
 		if not decl_over.has(f) and not decl_rep.has(f):
 			_finding("warn", "undeclared_override", "%s changes %s.%s but doesn't list it in overrides or replaces." % [_mod_name(mid), _stem(target), f], [mid], target, f)
-		elif how == "override" and mid != "core" and not _calls_super(s.source_code, f):
+		elif how == "override" and mid != "modapi" and not _calls_super(s.source_code, f):
 			_finding("warn", "no_super", "%s lists %s.%s in overrides but it doesn't call super()." % [_mod_name(mid), _stem(target), f], [mid], target, f)
 	(ctx["chain"][target] as Array).append({"mod": mid, "script": script_path, "overrides": over, "replaces": reps, "added": added})
 	var al_name: String = ctx["al"][target]

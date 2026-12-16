@@ -6,7 +6,7 @@ const Helper = preload("res://sfmods/testmod/clean.gd")
 # OS.execute("in a comment") is not code.
 var note := "This mod never touches paid DLC."
 func _ready():
-	var core = get_node_or_null("/root/SFCore")
+	var core = get_node_or_null("/root/ModAPI")
 	var f = FileAccess.open(MOVIES + "a.tas", FileAccess.READ)
 	var g = FileAccess.open("user://tas/settings.json", FileAccess.WRITE)
 	call_deferred("queue_free")

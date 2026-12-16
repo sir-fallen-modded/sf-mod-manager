@@ -18,8 +18,8 @@ export interface ExtensionDecl {
   overrides?: string[]; // functions that exist further down the chain and call super()
   replaces?: string[]; // functions that exist further down and deliberately don't call super()
   vanilla_methods?: string[];
-  replace?: string; // Core only: full replacement of a class_name script
-  manual?: boolean; // Core only
+  replace?: string; // Mod API only: full replacement of a class_name script
+  manual?: boolean; // Mod API only
 }
 
 /** manifest.json, v2 (SPEC 1.1). v1 manifests are read through manifest.ts readManifest. */
@@ -35,7 +35,7 @@ export interface ModManifest {
   licence?: string;
   license?: string;
   source?: string;
-  /** The SF API level the mod is written for (Core: the level it provides). v1 reads as 1. */
+  /** The SF API level the mod is written for (Mod API: the level it provides). v1 reads as 1. */
   sf_api?: number;
   /** Legacy (v1): only a tiebreak in the load order; also where the manager lists it. */
   order?: number;
@@ -55,7 +55,7 @@ export interface ModManifest {
   marks_runs_assisted?: boolean;
   help?: unknown;
   config?: Record<string, unknown>;
-  /** Core only: "<target>:<method>" no mod may replace. */
+  /** Mod API only: "<target>:<method>" no mod may replace. */
   protected?: string[];
   pack?: { preview?: string };
   built?: string;
@@ -99,7 +99,7 @@ export interface Available {
   urls?: string[];
   size?: number;
   /**
-   * builtin: Sir Fallen Core, shipped inside the manager (src/assets/core_zip.ts).
+   * builtin: Sir Fallen Mod API, shipped inside the manager (src/assets/core_zip.ts).
    * local: a zip added from a file. dev: a mod folder, zipped again on Play (SPEC 8).
    */
   source: "index" | "local" | "dev" | "builtin";
@@ -124,7 +124,7 @@ export interface Profile {
 export interface BootReport {
   format?: number;
   edition?: string;
-  /** Core's SF API level. */
+  /** Mod API's SF API level. */
   api?: number;
   loader?: string;
   boot?: string;

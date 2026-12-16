@@ -133,7 +133,7 @@ h.put(
   JSON.stringify({
     format: 2,
     mods: [
-      { id: "core", version: "1.0.0" },
+      { id: "modapi", version: "1.0.0" },
       { id: "red_knight", version: "1.0.0", type: "pack" },
       { id: "retro_sounds", version: "1.0.0", type: "pack" },
     ],
@@ -156,7 +156,7 @@ h.put(
   }),
 );
 
-const core = { core: ">=1.0.0" };
+const core = { modapi: ">=1.0.0" };
 const sample: [ModManifest, string][] = [
   [{ id: "level-editor", name: "Level Editor", version: "1.2.0", description: "Build your own levels, share them and play other people's.", requires: core }, "1.2.0\n- Custom art for tiles\n- Faster level browser"],
   [{ id: "level-editor", name: "Level Editor", version: "1.1.0", description: "Build your own levels, share them and play other people's.", requires: core }, ""],
