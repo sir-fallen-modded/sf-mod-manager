@@ -78,7 +78,7 @@ describe("resolveProfile: load order and SPEC 6.3 errors", () => {
   it("refuses a mod that needs a newer SF API than Mod API has, and warns about v1 mods", () => {
     expect(errs(resolveProfile(on("a"), [core, v2("a", { sf_api: 3 })].map(av), ""))).toMatch(/needs a newer Sir Fallen Mod API/);
     const r = resolveProfile(on("old"), [core, man("old", "1.0.0")].map(av), "");
-    expect(!isError(r) && r.warnings.join()).toMatch(/made for the old Mod API/);
+    expect(!isError(r) && r.warnings.join()).toMatch(/made for the old Core \(before Mod API\)/);
   });
   it("keeps packs out of the load order, in the profile's priority order", () => {
     const pack = (id: string, extra: Partial<ModManifest> = {}) => man(id, "1.0.0", { manifest: 2, sf_api: 2, type: "pack", ...extra });

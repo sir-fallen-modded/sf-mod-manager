@@ -225,7 +225,7 @@ export function resolveProfile(profile: Profile, available: Available[], gameBui
     }
     if (id === CORE_ID) continue;
     if (manifestVersion(m) === 1) {
-      warnings.push(`${m.name}: made for the old Mod API; may not work.`);
+      warnings.push(`${m.name}: made for the old Core (before Mod API); may not work.`);
       if ((m.extensions ?? []).length > 0) errors.push(`${m.name} extends game scripts; with an old (v1) manifest only Mod API may.`);
     }
     if (core && sfApi(m) > coreApi) errors.push(`${m.name} needs a newer Sir Fallen Mod API (SF API ${sfApi(m)}; this manager has ${coreApi}). Update the manager.`);

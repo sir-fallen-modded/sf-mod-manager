@@ -502,7 +502,7 @@ func _check_mods() -> bool:
 				return false
 			continue
 		if int(man["_v"]) < 2 and mid != "modapi" and not (man["extensions"] as Array).is_empty():
-			_fail("%s was made for the old Mod API and extends game scripts; only Mod API could then. Update the mod." % _mod_name(mid))
+			_fail("%s was made for the old Core (before Mod API) and extends game scripts; only Mod API could then. Update the mod." % _mod_name(mid))
 			return false
 		for c in man["claims"]:
 			var cn := str(c)
