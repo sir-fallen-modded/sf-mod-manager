@@ -5,9 +5,8 @@
 **Don't open a public issue** for a security problem or a malicious mod.
 Report it privately:
 
-- Contact: TODO (Frogorian to choose a private address).
-- Or, once the repo is on GitHub: the repo's **Security** tab, "Report a
-  vulnerability" (TODO: turn on private vulnerability reporting).
+- Use the repo's **Security** tab, "Report a vulnerability" (GitHub's private
+  vulnerability reporting). Only the maintainers see the report.
 
 Please include:
 - what you found and where (repo, file, version, or the mod's id and version);

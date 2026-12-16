@@ -1,14 +1,14 @@
 {
   "id": "tas",
   "type": "code",
-  "repo": "https://github.com/TODO-sir-fallen-mods/tas",
+  "repo": "https://github.com/sir-fallen-modded/sir-fallen-tas",
   "versions": [
     {
       "version": "1.0.0",
       "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
       "size": 0,
       "urls": [
-        "https://github.com/TODO-sir-fallen-mods/tas/releases/download/v1.0.0/tas-1.0.0.zip"
+        "https://github.com/sir-fallen-modded/sir-fallen-tas/releases/download/v1.0.0/tas-1.0.0.zip"
       ],
       "commit": "0000000000000000000000000000000000000000",
       "tag": "v1.0.0",
@@ -23,7 +23,7 @@
           "Frogorian"
         ],
         "licence": "MIT",
-        "source": "https://github.com/TODO-sir-fallen-mods/tas",
+        "source": "https://github.com/sir-fallen-modded/sir-fallen-tas",
         "sf_api": 2,
         "game_builds": [
           "25522898"

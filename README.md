@@ -16,9 +16,9 @@ Level Editor levels, don't count at all. The save is backed up before every
 Launch (the last 20, and the first one for good) and can be restored in
 Settings. The Steam game folder is only ever read.
 
-- How it works with the game: [../sf-sdk/DESIGN.md](../sf-sdk/DESIGN.md).
+- How it works with the game: [../sf-sdk/DESIGN.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/DESIGN.md).
 - What to test: [TEST_PLAN_manager.md](TEST_PLAN_manager.md) and
-  [../sf-sdk/TEST_PLAN.md](../sf-sdk/TEST_PLAN.md).
+  [../sf-sdk/TEST_PLAN.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/TEST_PLAN.md).
 - [Contributing](CONTRIBUTING.md). [Security](SECURITY.md).
   [Mod rules](../sf-mod-manager/index/MOD_RULES.md).
 

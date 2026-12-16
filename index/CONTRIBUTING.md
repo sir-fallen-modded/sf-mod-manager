@@ -23,7 +23,7 @@ How review works:
 Test your mod in the game before you ask for a listing. Add it to the manager
 with **Add mod folder** or **Add mod from file**. Modded play has its own save;
 see "Testing in the game safely" in
-[sf-sdk/CONTRIBUTING.md](../sf-sdk/CONTRIBUTING.md).
+[sf-sdk/CONTRIBUTING.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/CONTRIBUTING.md).
 
 ## 2. Changing the index itself
 
@@ -43,5 +43,5 @@ The tools, scanner, schemas, CI workflow, `reviewers.json`, `revoked.json` and
 - If you found a way to fool the checks, report it privately first
   ([SECURITY.md](SECURITY.md)).
 
-Commit style and the rest: [sf-sdk/CONTRIBUTING.md](../sf-sdk/CONTRIBUTING.md).
-[Code of conduct](../sf-sdk/CODE_OF_CONDUCT.md).
+Commit style and the rest: [sf-sdk/CONTRIBUTING.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/CONTRIBUTING.md).
+[Code of conduct](https://github.com/sir-fallen-modded/sf-sdk/blob/main/CODE_OF_CONDUCT.md).

@@ -12,9 +12,7 @@ shows as "Local – not reviewed".
 - The rules every listed mod follows: [MOD_RULES.md](MOD_RULES.md)
 - Add or update a mod: [SUBMITTING.md](SUBMITTING.md)
 - Artists: make a resource pack (new pictures, sounds, fonts; no code):
-  [MAKING_A_PACK.md](../sf-sdk/docs/MAKING_A_PACK.md). TODO: this is a link
-  inside the workspace; make it the sf-sdk repo's absolute URL once it is on
-  GitHub.
+  [MAKING_A_PACK.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/docs/MAKING_A_PACK.md).
 - Review a mod: [REVIEWING.md](REVIEWING.md)
 - Change the index itself (tools, scanner, schemas): [CONTRIBUTING.md](CONTRIBUTING.md)
 - Report a malicious mod or a security problem: [SECURITY.md](SECURITY.md)
@@ -77,9 +75,9 @@ wsl.exe -e python3 scanner/sfscan.py <zip or mod folder>
   `sf-sdk/keys/mods_public.pem` (made by `sfmod keygen`). At launch it becomes
   Frogorian's real public key, in a commit of their own.
 - The CI workflow is written but has never run (no GitHub repo yet).
-- `.github/CODEOWNERS` has no owner yet. TODO: the reviewers' GitHub logins or
-  team, once the org exists.
-- Repo URLs: `https://github.com/<org>/sf-mod-manager` (folder `index/`; TODO: org name).
+- `.github/CODEOWNERS` (at the repo root): Frogorian (`@jrkernan`) reviews every
+  change to `index/` and `.github/`.
+- Repo: https://github.com/sir-fallen-modded/sf-mod-manager (this folder is `index/`).
 
 ## Licence
 

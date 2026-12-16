@@ -132,7 +132,7 @@ class Schemas(unittest.TestCase):
             mf = indexlib.load_json(os.path.join(ROOT, "mods", name))
             self.assertEqual(s.errors(mf), [], name)
             self.assertTrue(all(v.get("todo") for v in mf["versions"]), name)
-            self.assertIn("TODO", mf["repo"])
+            self.assertTrue(mf["repo"].startswith("https://github.com/sir-fallen-modded/"), name)
             for v in mf["versions"]:
                 # allow entries in a placeholder wait for Frogorian's sign-off
                 for a in v["scan_allow"]:

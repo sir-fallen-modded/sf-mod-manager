@@ -10,7 +10,7 @@ const tasV2 = {
   description: "Tool-assisted speedruns.",
   authors: ["Frogorian"],
   licence: "MIT",
-  source: "https://github.com/sir-fallen-mods/tas",
+  source: "https://github.com/sir-fallen-modded/sir-fallen-tas",
   sf_api: 2,
   game_builds: ["25522898"],
   requires: { modapi: ">=1.0.0" },

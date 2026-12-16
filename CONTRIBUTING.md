@@ -1,8 +1,8 @@
 # Contributing to the manager
 
-The main guide is [sf-sdk/CONTRIBUTING.md](../sf-sdk/CONTRIBUTING.md): how to
+The main guide is [sf-sdk/CONTRIBUTING.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/CONTRIBUTING.md): how to
 propose a change, review, commit style, and how to test in the game safely.
-[Code of conduct](../sf-sdk/CODE_OF_CONDUCT.md). Security problems:
+[Code of conduct](https://github.com/sir-fallen-modded/sf-sdk/blob/main/CODE_OF_CONDUCT.md). Security problems:
 [SECURITY.md](SECURITY.md), not a public issue.
 
 What's special here:

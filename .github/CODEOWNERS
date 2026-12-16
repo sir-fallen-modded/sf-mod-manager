@@ -1,7 +1,4 @@
 # The mod list (index/) and what decides its checks (.github/) need a review
 # from an index reviewer (SPEC 10.3).
-# TODO(login): the org and its reviewers don't exist yet. Once they do, put
-# the real GitHub team or login(s) below and remove the "# " in front:
-#
-# /index/        @<org>/index-reviewers
-# /.github/      @<org>/index-reviewers
+/index/        @jrkernan
+/.github/      @jrkernan
