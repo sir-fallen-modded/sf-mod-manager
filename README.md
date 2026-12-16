@@ -10,6 +10,11 @@ Modded play runs a copy of the Steam game's exe from the manager's own folder,
 on your real save: progress, unlocks and achievements
 count; Steam leaderboards stay off.
 
+## Download
+
+**[Download the latest release](https://github.com/sir-fallen-modded/sf-mod-manager/releases/latest)**
+(`SirFallenModManager-<version>-setup.exe`). Once installed, it updates itself.
+
 - How it works with the game: [sf-sdk/DESIGN.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/DESIGN.md).
 - [Contributing](CONTRIBUTING.md). [Security](SECURITY.md).
   [Mod rules](index/MOD_RULES.md). The mod list itself: [index/](index/README.md).
