@@ -2,13 +2,15 @@ SIR FALLEN MOD MANAGER
 ======================================
 
 Plays Sir Fallen with mods: the Level Editor, Practice, TAS and more. It uses
-your Steam copy of the game, with its own separate modded save, so your normal
-Steam save, achievements and leaderboards are never touched.
+your Steam copy of the game and your normal save: progress, unlocks and
+achievements count. Steam leaderboards stay off while modded, and runs with the
+TAS, practice or teleport mode on, or in Level Editor levels, don't count.
+Your save is backed up before every Launch (Settings > Save backups).
 
 
 INSTALL
 -------
-1. Unzip this folder and run "Sir Fallen Mod Manager Setup.exe".
+1. Run "Sir Fallen Mod Manager Setup.exe" (unzip this folder first if it came as a zip).
 
 2. Windows will probably say "Windows protected your PC". That's because the
    installer isn't signed with a paid certificate, not because anything is
