@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "revoked.schema.json",
+  "title": "revoked.json: withdrawn builds and retired ids (SPEC 9.2, 9.4)",
+  "type": "object",
+  "required": ["revoked", "retired"],
+  "additionalProperties": false,
+  "properties": {
+    "revoked": {"type": "array", "items": {"$ref": "#/$defs/revocation"}},
+    "retired": {"type": "array", "items": {"$ref": "#/$defs/retired"}}
+  },
+  "$defs": {
+    "revocation": {
+      "type": "object",
+      "required": ["reason", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "id": {"$ref": "manifest.v2.schema.json#/$defs/id"},
+        "version": {"$ref": "manifest.v2.schema.json#/$defs/version"},
+        "versions": {"type": "string", "minLength": 1},
+        "reason": {"type": "string", "minLength": 3, "maxLength": 200},
+        "at": {"type": "string", "format": "date"}
+      },
+      "oneOf": [
+        {"required": ["sha256"], "not": {"required": ["versions"]}},
+        {"required": ["id", "versions"], "not": {"required": ["sha256"]}}
+      ]
+    },
+    "retired": {
+      "type": "object",
+      "required": ["id", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "manifest.v2.schema.json#/$defs/id"},
+        "note": {"type": "string", "minLength": 3}
+      }
+    }
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "id": "tas",
+  "type": "code",
+  "repo": "https://github.com/TODO-sir-fallen-mods/tas",
+  "versions": [
+    {
+      "version": "1.0.0",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 0,
+      "urls": [
+        "https://github.com/TODO-sir-fallen-mods/tas/releases/download/v1.0.0/tas-1.0.0.zip"
+      ],
+      "commit": "0000000000000000000000000000000000000000",
+      "tag": "v1.0.0",
+      "manifest": {
+        "manifest": 2,
+        "id": "tas",
+        "name": "TAS",
+        "version": "1.0.0",
+        "type": "code",
+        "description": "Tool-assisted speedruns: record frame-by-frame movies and play them back. A run with the TAS on at any point never reaches a leaderboard.",
+        "authors": [
+          "Frogorian"
+        ],
+        "licence": "MIT",
+        "source": "https://github.com/TODO-sir-fallen-mods/tas",
+        "sf_api": 2,
+        "game_builds": [
+          "25522898"
+        ],
+        "requires": {
+          "core": ">=1.0.0"
+        },
+        "conflicts": [],
+        "load_after": [],
+        "load_before": [],
+        "autoloads": [
+          {
+            "name": "TASManager",
+            "path": "res://addons/tas/src/tas_manager.gd"
+          }
+        ],
+        "extensions": [],
+        "hooks": [
+          "input_provider",
+          "mode",
+          "pause_button"
+        ],
+        "claims": [],
+        "reserved_actions": [
+          "ghost_online",
+          "controller_ghost_online"
+        ],
+        "flags": {
+          "hud_toggle": true
+        },
+        "marks_runs_assisted": true,
+        "help": {
+          "about": [
+            "Tool-assisted speedruns. Record a run one frame at a time into a movie, then play it back.",
+            "Press T, or pick TAS in the pause menu, to choose a movie or make a new one. The level restarts at frame 0 with frame-step on. Press R to record from where you are, and R again to stop and save.",
+            "A run with the TAS on at any point never reaches a leaderboard.",
+            "With Uncapped FPS, the TAS still runs at 60 FPS."
+          ],
+          "keys": [
+            {
+              "title": "Keys",
+              "rows": [
+                [
+                  "T",
+                  "Open the TAS menu. With the TAS on, turn it off."
+                ],
+                [
+                  "R",
+                  "Start or stop recording"
+                ],
+                [
+                  "O",
+                  "Play or pause playback"
+                ],
+                [
+                  "Shift + O",
+                  "Restart playback from frame 0"
+                ],
+                [
+                  "= and -",
+                  "Speed playback up or slow it down"
+                ],
+                [
+                  "K",
+                  "Turn frame-step on or off"
+                ],
+                [
+                  ". (period)",
+                  "Advance one frame with the inputs you are holding. Hold to keep advancing."
+                ],
+                [
+                  ", (comma)",
+                  "Step back one frame"
+                ],
+                [
+                  "1 to 9",
+                  "Load a save state"
+                ],
+                [
+                  "Shift + 1 to 9",
+                  "Save a state to that slot"
+                ],
+                [
+                  "H",
+                  "Toggles the modded HUD. Recording keeps it on."
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      "changelog": "- The TAS from the level editor build, as its own mod (the speed readouts and practice mode are the Practice mod).\n- The Mods page says that with Uncapped FPS the TAS still runs at 60 FPS.\n- Public version (still 1.0.0): manifest 2. The TAS tells Core what it does\n  through the SF API (`sfmods/tas/sf_api.gd`): it is the player's input\n  provider while on, a mode (runs are assisted, it owns the keyboard, recording\n  keeps the HUD on), and adds its own \"TAS\" pause button. It reserves the\n  `ghost_online` keys (O) itself instead of the old `tas_keys` flag. No TAS keys\n  while the level editor is open.\n- `sync.json` (the friends-test copy rules from the level editor fork) is gone:\n  this repo is the source now. It is in the git history.",
+      "scan_allow": [],
+      "reviewed_by": [],
+      "reviewed_at": "",
+      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit, repo/source (real org) and the built zip's manifest (sfmod build adds built, depth and vanilla_methods), then remove this field."
+    }
+  ]
+}

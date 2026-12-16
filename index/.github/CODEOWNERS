@@ -1,0 +1,9 @@
+# Every change needs a review from an index reviewer (SPEC 10.3).
+# TODO(login): the org and its reviewers don't exist yet. Once they do, put
+# the real GitHub team or login(s) below and remove the "# " in front:
+#
+# *          @<org>/index-reviewers
+#
+# Changes to the index itself (tools/, scanner/, schema/, keys/,
+# reviewers.json, revoked.json, .github/) need the same reviewers; the line
+# above already covers them.
