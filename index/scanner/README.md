@@ -65,8 +65,7 @@ So `net.http:level_editor/*` allows every HTTP finding under `level_editor/`.
 
 ## Rules
 
-The table is in SPEC.md section 11.3. `rules.json` holds the patterns and
-lists. Additions to the spec's list:
+`rules.json` holds the patterns and lists. Rules worth knowing:
 
 | Rule | Severity | Why |
 |---|---|---|

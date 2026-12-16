@@ -12,7 +12,7 @@ Read the [mod rules](MOD_RULES.md) first. Every listed mod follows them.
 ## 1. Make your mod repo
 
 - One public git repo per mod, named after the mod's id (e.g. `my_mod`).
-- Lay it out as SPEC section 1.6 says: `manifest.json`, `res/` (code mods) or
+- Lay it out as [SPEC section 1.6](https://github.com/sir-fallen-modded/sf-sdk/blob/main/docs/SPEC.md#16-repo-and-zip-layout) says: `manifest.json`, `res/` (code mods) or
   `pack/` (resource packs), `README.md`, `CHANGELOG.md`, `LICENSE`.
 - Use manifest v2 (`"manifest": 2`). A listed mod needs `licence` and
   `source` (your repo's `https://` URL).

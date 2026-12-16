@@ -16,7 +16,7 @@ shows as "Local – not reviewed".
 - Review a mod: [REVIEWING.md](REVIEWING.md)
 - Change the index itself (tools, scanner, schemas): [CONTRIBUTING.md](CONTRIBUTING.md)
 - Report a malicious mod or a security problem: [SECURITY.md](SECURITY.md)
-- Formats: `SPEC.md` sections 9 to 11 in the workspace.
+- Formats: the schemas in `schema/`; the mod format and SF API: [sf-sdk/docs/SPEC.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/docs/SPEC.md).
 
 ## What is here
 
