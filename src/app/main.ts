@@ -10,7 +10,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { EDITION } from "../core/edition.ts";
 import { TauriHost } from "./tauri_host.ts";
-import { Manager, type GameInfo, type LocalMod, type SaveInfo, type Settings } from "../core/manager.ts";
+import { Manager, KEEP_BACKUPS, type GameInfo, type LocalMod, type SaveBackup, type SaveInfo, type Settings } from "../core/manager.ts";
 import { resolveProfile, isError, CORE_ID } from "../core/resolve.ts";
 import { shareCode, parseShareCode, newProfile, uniqueName, togglePack, movePack } from "../core/profiles.ts";
 import { compareVersions } from "../core/semver.ts";
@@ -51,6 +51,7 @@ const S = {
   loaded: false,
   game: null as GameInfo | string | null,
   saves: null as SaveInfo | null,
+  backups: [] as SaveBackup[],
   settings: null as Settings | null,
   profiles: { active: "", profiles: [] as Profile[] },
   index: null as ModIndex | null,
@@ -82,6 +83,11 @@ function active(): Profile {
 
 function buildId(): string {
   return typeof S.game === "object" && S.game ? S.game.buildId : "";
+}
+
+async function loadSaves() {
+  S.saves = await mgr.saveInfo();
+  S.backups = await mgr.saveBackups();
 }
 
 async function saveProfiles() {
@@ -142,7 +148,7 @@ async function loadAll() {
   S.settings = await mgr.settings();
   S.profiles = await mgr.profiles();
   S.game = await mgr.detectGame();
-  S.saves = await mgr.saveInfo();
+  await loadSaves();
   S.index = preview ? preview.index : await mgr.cachedIndex();
   if (preview) await refreshAvailable();
   else await applyIndexRules();
@@ -592,33 +598,51 @@ function modsPage(): string {
     ${S.indexError ? `<p class="footnote muted small">${h(S.indexError)}</p>` : ""}`;
 }
 
+function backupWhen(b: SaveBackup): string {
+  const d = new Date(b.made);
+  return isNaN(d.getTime()) ? b.name : d.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 // The saves part of Settings.
 function savesSections(): string {
   const s = S.saves;
   if (!s) return "";
   return `
     <section class="section">
-      <h2>Steam save</h2>
+      <h2>Your save</h2>
       <p class="muted small path">${h(s.steamSave)}</p>
+      <p>Modded play uses your real save: progress, unlocks and achievements count. Leaderboards are off while mods are on, and runs with the TAS or practice tools on don't count at all. Your save is backed up before every Launch.</p>
       <div class="actions"><button class="btn" data-act="open" data-path="${h(s.steamSave)}">Open folder</button></div>
     </section>
     <section class="section">
-      <h2>Modded save</h2>
-      <p class="muted small path">${h(s.modded)}</p>
-      ${s.moddedAccounts.length ? "" : `<p class="muted small">Not made yet: the first Launch copies your Steam save into it.</p>`}
-      <p>Modded play has its own save, so nothing a mod does reaches your Steam progress, achievements or leaderboards. It's backed up before every Launch.</p>
-      <div class="actions">
-        <button class="btn" data-act="open" data-path="${h(s.modded)}">Open folder</button>
-        <button class="btn" data-act="open-backups">Open backups</button>
-        <button class="btn danger" data-act="reset-save">Start again from my Steam save</button>
-      </div>
+      <h2>Save backups</h2>
+      <p class="muted small">The last ${KEEP_BACKUPS} are kept, and the very first one for good.</p>
+      ${
+        S.backups.length
+          ? `<ul class="backups">${S.backups
+              .map(
+                (b) => `<li><span>${h(backupWhen(b))}</span> <span class="muted small">${b.first ? "first backup, kept" : b.reason === "restore" ? "before a restore" : "before Launch"}</span>
+                  <a href="#" data-act="restore-backup" data-name="${h(b.name)}">Restore</a></li>`,
+              )
+              .join("")}</ul>`
+          : `<p class="muted small">None yet: the first one is made at your next Launch.</p>`
+      }
+      <div class="actions"><button class="btn" data-act="open-backups">Open backups folder</button></div>
+    </section>
+    <section class="section">
+      <h2>Mods' files</h2>
+      <p class="muted small path">${h(s.modsData)}</p>
+      <p>Levels, TAS movies, mod settings and the game's logs while modded, kept apart from your save.${
+        s.oldModdedAccounts.length ? " The separate modded save from older versions of the manager is still in this folder; it isn't used any more." : ""
+      }</p>
+      <div class="actions"><button class="btn" data-act="open" data-path="${h(s.modsData)}">Open folder</button></div>
     </section>
     ${
       s.standaloneLEExists
         ? `<section class="section">
              <h2>Standalone Level Editor ${s.standaloneLEImported ? `<span class="tag">imported</span>` : ""}</h2>
              <p class="muted small path">${h(s.standaloneLE)}</p>
-             <p>Copies your levels, downloaded levels, custom art, TAS movies, settings and level-server name into the modded save. Files already there are kept, so importing again only brings what's new. Your progress in that copy isn't brought over.</p>
+             <p>Copies your levels, downloaded levels, custom art, TAS movies, settings and level-server name into the mods' files. Files already there are kept, so importing again only brings what's new. Your progress in that copy isn't brought over.</p>
              <div class="actions"><button class="btn ${s.standaloneLEImported ? "" : "primary"}" data-act="import-le">${s.standaloneLEImported ? "Import again" : "Import"}</button></div>
            </section>`
         : ""
@@ -684,7 +708,7 @@ async function act(el: HTMLElement) {
   switch (a) {
     case "tab":
       S.tab = el.dataset.tab as Tab;
-      if (S.tab === "settings") S.saves = await mgr.saveInfo();
+      if (S.tab === "settings") await loadSaves();
       render();
       window.scrollTo(0, 0);
       return;
@@ -771,31 +795,34 @@ async function act(el: HTMLElement) {
       await host.openPath(S.lastRuntime || (await mgr.home()) + "\\runtime").catch(() => setStatus("No runtime folder yet: Launch once first."));
       return;
     case "open-logs":
-      await host.openPath((S.saves?.modded ?? "") + "\\logs").catch(() => setStatus("No game logs yet: Launch once first."));
+      await host.openPath((S.saves?.modsData ?? "") + "\\logs").catch(() => setStatus("No game logs yet: Launch once first."));
       return;
     case "open-backups":
       await host.openPath((await mgr.home()) + "\\save_backups").catch(() => setStatus("No backups yet."));
       return;
-    case "reset-save":
+    case "restore-backup": {
+      const b = S.backups.find((x) => x.name === el.dataset.name);
+      if (!b) return;
       if (
         (await ask({
-          title: "Replace your modded save with a fresh copy of your Steam save?",
-          body: "The current modded save is backed up first. Your Steam save isn't changed.",
-          ok: "Replace",
+          title: `Put your save back to ${backupWhen(b)}?`,
+          body:
+            "Your save as it is now is backed up first, so you can undo this. Sir Fallen must be closed.\n\n" +
+            "If you play on another PC too, Steam Cloud may ask which copy to keep the next time you play: choose this PC's.",
+          ok: "Restore",
           danger: true,
         })) === null
       )
         return;
-      {
-        const b = await mgr.resetModdedSave();
-        setStatus(`Done. The old modded save is in ${b ?? "(there was none)"}.`);
-        S.saves = await mgr.saveInfo();
-      }
+      const r = await mgr.restoreSaveBackup(b.name);
+      setStatus(typeof r === "string" ? r : `Restored your save to ${backupWhen(b)}. The save from before is in the list too.`);
+      await loadSaves();
       break;
+    }
     case "import-le": {
       const r = await mgr.importStandaloneLE();
       setStatus(`Imported ${r.copied} file(s) from the standalone Level Editor: ${r.items.join(", ") || "nothing new"}.`);
-      S.saves = await mgr.saveInfo(); // marks it imported: the notice goes away
+      await loadSaves(); // marks it imported: the notice goes away
       break;
     }
     case "browse-game": {
@@ -883,8 +910,8 @@ async function act(el: HTMLElement) {
       await ask({
         title: EDITION.productName,
         body:
-          "Plays Sir Fallen with mods, on a separate modded save. Your Steam save is never touched.\n\n" +
-          "While mods are on, Steam achievements and leaderboards are turned off.\n\n" +
+          "Plays Sir Fallen with mods, on your own save: progress and achievements count, and your save is backed up before every Launch.\n\n" +
+          "While mods are on, leaderboards are turned off. Runs with the TAS or practice tools on don't count at all.\n\n" +
           `Version ${APP_VERSION}` +
           (BUILD_TIME
             ? ` (build ${new Date(BUILD_TIME * 1000).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" })})`
@@ -900,10 +927,24 @@ async function act(el: HTMLElement) {
         setStatus(pre.errors.join(" "));
         break;
       }
+      const wiped = await mgr.saveLooksWiped();
+      if (wiped) {
+        const w = await ask({
+          title: "Check your save before playing",
+          body: `${wiped}\n\nTo put it back, close this and restore a backup in Settings > Save backups.`,
+          ok: "Launch anyway",
+          danger: true,
+        });
+        if (!w) {
+          S.tab = "settings";
+          await loadSaves();
+          break;
+        }
+      }
       if (!S.settings!.hideLaunchNotice) {
         const r = await ask({
           title: "Playing with mods",
-          body: "Steam achievements and leaderboards are turned off while you play with mods.",
+          body: "You play on your own save: progress and achievements count. Leaderboards are turned off while you play with mods, and runs with the TAS or practice tools on don't count at all. Your save is backed up first.",
           checkbox: "Don't show this again",
           ok: "Launch",
         });

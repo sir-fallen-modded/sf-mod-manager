@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { FakeHost } from "./fakehost.ts";
 import { makeZip, man } from "./helpers.ts";
-import { Manager } from "../src/core/manager.ts";
+import { Manager, KEEP_BACKUPS } from "../src/core/manager.ts";
 import { computeOverlap } from "../src/core/overlap.ts";
 import type { ModIndex } from "../src/core/types.ts";
 
@@ -88,19 +88,66 @@ describe("Manager", () => {
     expect(h.text(`${dir}\\sir_fallen.exe`)).toBe("EXE-v2");
   });
 
-  it("seeds the modded save once, then backs it up before each launch, keeping the newest N", async () => {
+  it("backs up the real save: its own parts only, the last KEEP_BACKUPS plus the first for good", async () => {
+    const h = world();
+    h.put(`${ROAM}\\SirFallen\\custom_player_texture\\custom_player_texture.png`, "PNG");
+    h.put(`${ROAM}\\SirFallen\\SirFallen_backup_rltest\\0\\game_save_data.dat`, "OLD JUNK");
+    h.put(`${ROAM}\\SirFallen\\logs\\godot.log`, "LOG");
+    h.put(`${HOME}\\save_backups\\20261101_000000\\7656119\\game_save_data.dat`, "OLD MODDED SAVE"); // the old design's: no backup.json
+    const m = new Manager(h, "B");
+    for (let i = 0; i < KEEP_BACKUPS + 3; i++) {
+      h.clock = new Date(2026, 11, 5, 12, i, 0);
+      await m.backupSave("launch");
+    }
+    const list = await m.saveBackups();
+    expect(list.length).toBe(KEEP_BACKUPS + 1);
+    expect(list[list.length - 1]).toMatchObject({ name: "20261205_120000", first: true, accounts: ["7656119"] });
+    expect(list[0].name).toBe(`20261205_12${String(KEEP_BACKUPS + 2).padStart(2, "0")}00`);
+    const b = list[0].path;
+    expect(h.text(`${b}\\7656119\\game_save_data.dat`)).toBe("REAL SAVE");
+    expect(h.text(`${b}\\7656119\\additional_resources\\save_1.dat`)).toBe("BACKUP");
+    expect(h.text(`${b}\\settings.cfg`)).toBe("[settings]");
+    expect(h.text(`${b}\\custom_player_texture\\custom_player_texture.png`)).toBe("PNG");
+    expect(await h.exists(`${b}\\SirFallen_backup_rltest`)).toBe(false);
+    expect(await h.exists(`${b}\\logs`)).toBe(false);
+    // the old modded save's backup is never offered (or touched)
+    expect(list.some((x) => x.name === "20261101_000000")).toBe(false);
+    expect(await h.exists(`${HOME}\\save_backups\\20261101_000000\\7656119\\game_save_data.dat`)).toBe(true);
+    // never played: nothing to back up
+    const empty = new FakeHost();
+    expect(await new Manager(empty, "B").backupSave("launch")).toBe(null);
+  });
+
+  it("restores a backup into the real save, after backing up what is there; never while the game runs", async () => {
     const h = world();
     const m = new Manager(h, "B");
-    expect(await m.seedModdedSave()).toEqual(["7656119", "settings.cfg"]);
-    expect(h.text(`${MODDED}\\7656119\\game_save_data.dat`)).toBe("REAL SAVE");
-    expect(await m.seedModdedSave()).toEqual([]);
-    await m.saveSettings({ ...(await m.settings()), saveBackups: 2 });
-    for (let i = 0; i < 4; i++) {
-      h.clock = new Date(2026, 11, 5, 12, i, 0);
-      await m.backupModdedSave();
-    }
-    const backups = (await h.listDir(`${HOME}\\save_backups`)).map((e) => e.name).sort();
-    expect(backups).toEqual(["20261205_120200", "20261205_120300"]);
+    await m.backupSave("launch");
+    const old = (await m.saveBackups())[0];
+    h.clock = new Date(2026, 11, 5, 13, 0, 0);
+    h.put(`${ROAM}\\SirFallen\\7656119\\game_save_data.dat`, "NEWER SAVE");
+    h.put(`${ROAM}\\SirFallen\\7656119\\stray.dat`, "STRAY");
+    h.running = true;
+    expect(await m.restoreSaveBackup(old.name)).toBe("Close Sir Fallen first.");
+    h.running = false;
+    const r = await m.restoreSaveBackup(old.name);
+    if (typeof r === "string") throw new Error(r);
+    expect(h.text(`${ROAM}\\SirFallen\\7656119\\game_save_data.dat`)).toBe("REAL SAVE");
+    expect(await h.exists(`${ROAM}\\SirFallen\\7656119\\stray.dat`)).toBe(false); // the account folder is replaced
+    expect(h.text(`${r.before}\\7656119\\game_save_data.dat`)).toBe("NEWER SAVE");
+    expect((await m.saveBackups())[0]).toMatchObject({ reason: "restore", first: false });
+    expect(await m.restoreSaveBackup("nope")).toMatch(/isn't there/);
+    await expect(h.restoreSave(`${ROAM}\\SirFallen\\7656119`)).rejects.toThrow(/save backups/);
+  });
+
+  it("warns before Launch when the save shrank a lot since the newest backup", async () => {
+    const h = world();
+    const m = new Manager(h, "B");
+    h.put(`${ROAM}\\SirFallen\\7656119\\game_save_data.dat`, "x".repeat(50000));
+    expect(await m.saveLooksWiped()).toBe("");
+    await m.backupSave("launch");
+    expect(await m.saveLooksWiped()).toBe("");
+    h.put(`${ROAM}\\SirFallen\\7656119\\game_save_data.dat`, "x".repeat(11000));
+    expect(await m.saveLooksWiped()).toMatch(/much smaller.*49 KB then, 11 KB now/);
   });
 
   it("imports the standalone level editor's levels and identity, not its progress", async () => {
@@ -136,12 +183,13 @@ describe("Manager", () => {
     expect(cfg.indexOf("SFCore=")).toBeLessThan(cfg.indexOf('Utils="*'));
     const launch = JSON.parse(h.text(`${rt}\\sf_launch.json`));
     expect(launch.mods.map((x: { id: string }) => x.id)).toEqual(["core", "tas"]);
-    expect(launch).toMatchObject({ format: 2, edition: "next", user_dir: "SirFallenModdedNext", server: "http://pi:8790" });
+    expect(launch).toMatchObject({ format: 2, edition: "next", user_dir: "SirFallenModdedNext", game_save: "SirFallen", steam_progress: true, server: "http://pi:8790" });
     expect(launch.mods.map((x: { type: string; source: string }) => [x.type, x.source])).toEqual([["code", "builtin"], ["code", "index"]]);
     expect(cfg).toContain('config/custom_user_dir_name="SirFallenModdedNext"');
     expect(launch.mods[0].zip).toBe(`${HOME}\\mods\\core\\1.0.0-builtin.zip`);
     expect(await h.readBytes(`${HOME}\\mods\\core\\1.0.0-builtin.zip`)).toEqual(CORE_ZIP);
-    expect(r.notes.join()).toMatch(/modded save from a copy/);
+    expect((await m.saveBackups()).length).toBe(1); // the real save, backed up before Launch
+    expect(await h.exists(`${MODDED}\\7656119`)).toBe(false); // no separate modded save any more
     for (const w of h.writes) {
       expect(w.toLowerCase().startsWith(`${ROAM}\\SirFallen\\`.toLowerCase())).toBe(false);
       expect(w.toLowerCase().startsWith("d:\\steamlibrary")).toBe(false);

@@ -19,7 +19,11 @@ export interface Edition {
   productName: string;
   /** The manager's own folder in %LOCALAPPDATA%. */
   homeDir: string;
-  /** The modded save in %APPDATA%, and override.cfg's custom_user_dir_name. */
+  /**
+   * The mods' data folder in %APPDATA% (override.cfg's custom_user_dir_name, so
+   * the game's user://): levels, TAS movies, mod settings, logs. The game's own
+   * save stays the player's real one (%APPDATA%\SirFallen, STEAM_SAVE_DIR).
+   */
   moddedDir: string;
   /** The level server (mods, blobs, levels). */
   server: string;

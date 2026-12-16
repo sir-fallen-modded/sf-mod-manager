@@ -129,6 +129,25 @@ export class FakeHost implements Host {
     this.put(dest, b);
     return { status: 200, sha256: createHash("sha256").update(b).digest("hex"), size: b.length };
   }
+  /** The Rust rules: only <home>\save_backups\<name>, only the save's own parts. */
+  async restoreSave(backupDir: string) {
+    const b = norm(backupDir);
+    const m = /^(.*)\\save_backups\\[^\\]+$/.exec(b);
+    if (!m || b.includes("..") || !m[1].endsWith("\\sirfallenmodsnext")) throw new Error("not one of the manager's save backups: " + backupDir);
+    const save = (this.envs.APPDATA ?? "") + "\\SirFallen";
+    let n = 0;
+    for (const e of await this.listDir(backupDir)) {
+      const dst = save + "\\" + e.name;
+      if (e.isDir && (/^\d+$/.test(e.name) || e.name === "custom_player_texture")) {
+        for (const k of [...this.files.keys()]) if (k.startsWith(norm(dst) + "\\")) this.files.delete(k);
+        n += await this.copyDir(backupDir + "\\" + e.name, dst, false);
+      } else if (!e.isDir && e.name === "settings.cfg") {
+        await this.copyFile(backupDir + "\\" + e.name, dst);
+        n++;
+      }
+    }
+    return n;
+  }
   async isProcessRunning() {
     return this.running;
   }

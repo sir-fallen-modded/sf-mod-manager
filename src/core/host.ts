@@ -30,6 +30,13 @@ export interface Host {
   /** Copies a folder; with skipExisting, files already at the destination are kept. Returns files copied. */
   copyDir(src: string, dst: string, skipExisting: boolean): Promise<number>;
   removeDir(path: string): Promise<void>;
+  /**
+   * Puts one of the manager's save backups (<home>\save_backups\<name>) back
+   * into the real save (%APPDATA%\SirFallen): its account folders (each
+   * replaces the save's), custom_player_texture\ and settings.cfg. The only
+   * write the manager may make in the real save. Returns files copied.
+   */
+  restoreSave(backupDir: string): Promise<number>;
   removeFile(path: string): Promise<void>;
   sha256File(path: string): Promise<string>;
   httpGetText(url: string, headers: Record<string, string>): Promise<HttpResult>;

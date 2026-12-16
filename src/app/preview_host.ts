@@ -87,6 +87,9 @@ class PreviewHost implements Host {
   async download() {
     return { status: 404, sha256: "" };
   }
+  async restoreSave() {
+    return 0; // the preview never touches a real save
+  }
   async isProcessRunning() {
     return false;
   }

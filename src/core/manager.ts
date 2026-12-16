@@ -33,8 +33,7 @@ export interface Settings {
   gameKey: string;
   steamPathOverride: string;
   keepBuilds: number;
-  saveBackups: number;
-  /** "Don't show this again" on the Launch notice (Steam achievements and leaderboards are off while modded). */
+  /** "Don't show this again" on the Launch notice (leaderboards are off while modded). */
   hideLaunchNotice: boolean;
   /** The one-time "mods you add yourself haven't been reviewed" warning was shown (SPEC 8.2). */
   localWarningSeen: boolean;
@@ -45,7 +44,6 @@ export const DEFAULT_SETTINGS: Settings = {
   gameKey: "",
   steamPathOverride: "",
   keepBuilds: 2,
-  saveBackups: 10,
   hideLaunchNotice: false,
   localWarningSeen: false,
 };
@@ -57,11 +55,30 @@ export interface GameInfo {
   buildId: string;
 }
 
+/** Save backups kept besides the very first one (which is kept for good). */
+export const KEEP_BACKUPS = 20;
+/** In each backup folder: what it is (only folders with it are offered for restore). */
+export const BACKUP_INFO = "backup.json";
+
+export interface SaveBackup {
+  name: string;
+  path: string;
+  /** ISO time */
+  made: string;
+  reason: "launch" | "restore";
+  /** the first backup ever: kept for good */
+  first: boolean;
+  accounts: string[];
+}
+
 export interface SaveInfo {
+  /** The player's real save (%APPDATA%\SirFallen): modded play saves here too. */
   steamSave: string;
   steamAccounts: string[];
-  modded: string;
-  moddedAccounts: string[];
+  /** The mods' data folder (user:// while modded). */
+  modsData: string;
+  /** Account folders left in the mods' folder by the old separate modded save (no longer used). */
+  oldModdedAccounts: string[];
   standaloneLE: string;
   standaloneLEExists: boolean;
   /** Imported once already (le_imported.json in the manager's folder): the manager stops suggesting it. */
@@ -241,13 +258,13 @@ export class Manager {
     const accounts = async (dir: string) =>
       (await this.host.listDir(dir)).filter((e) => e.isDir && /^\d+$/.test(e.name)).map((e) => e.name);
     const steamSave = join(ad, STEAM_SAVE_DIR);
-    const modded = join(ad, this.edition.moddedDir);
+    const modsData = join(ad, this.edition.moddedDir);
     const le = join(ad, STANDALONE_LE_DIR);
     return {
       steamSave,
       steamAccounts: await accounts(steamSave),
-      modded,
-      moddedAccounts: await accounts(modded),
+      modsData,
+      oldModdedAccounts: await accounts(modsData),
       standaloneLE: le,
       standaloneLEExists: await this.host.exists(le),
       standaloneLEImported: await this.host.exists(join(await this.home(), "le_imported.json")),
@@ -340,43 +357,89 @@ export class Manager {
 
   // --- saves ----------------------------------------------------------------
 
-  /** First modded launch: copy the Steam save's account folders and settings into the modded save. */
-  async seedModdedSave(): Promise<string[]> {
-    const si = await this.saveInfo();
-    if (si.moddedAccounts.length > 0) return [];
-    const copied: string[] = [];
-    for (const acc of si.steamAccounts) {
-      await this.host.copyDir(join(si.steamSave, acc), join(si.modded, acc), true);
-      copied.push(acc);
+  // Modded play uses the player's real save (%APPDATA%\SirFallen): progress,
+  // unlocks and achievements count; leaderboards stay off (the loader's gate).
+  // So the save is backed up before every Launch: the last KEEP_BACKUPS, plus
+  // the very first backup for good. A backup holds the save's own parts: the
+  // account folders, custom_player_texture\ and settings.cfg.
+
+  private async saveParts(dir: string): Promise<{ dirs: string[]; files: string[]; accounts: string[] }> {
+    const dirs: string[] = [];
+    const files: string[] = [];
+    for (const e of await this.host.listDir(dir)) {
+      if (e.isDir && (/^\d+$/.test(e.name) || e.name === "custom_player_texture")) dirs.push(e.name);
+      else if (!e.isDir && e.name === "settings.cfg") files.push(e.name);
     }
-    const cfg = join(si.steamSave, "settings.cfg");
-    if ((await this.host.exists(cfg)) && !(await this.host.exists(join(si.modded, "settings.cfg")))) {
-      await this.host.copyFile(cfg, join(si.modded, "settings.cfg"));
-      copied.push("settings.cfg");
-    }
-    return copied;
+    return { dirs, files, accounts: dirs.filter((d) => /^\d+$/.test(d)) };
   }
 
-  async backupModdedSave(): Promise<string | null> {
-    const si = await this.saveInfo();
-    if (si.moddedAccounts.length === 0) return null;
+  /** The backups of the real save, newest first. */
+  async saveBackups(): Promise<SaveBackup[]> {
     const root = join(await this.home(), "save_backups");
-    const dest = join(root, stamp(this.host.now()));
-    for (const acc of si.moddedAccounts) await this.host.copyDir(join(si.modded, acc), join(dest, acc), false);
-    if (await this.host.exists(join(si.modded, "settings.cfg"))) await this.host.copyFile(join(si.modded, "settings.cfg"), join(dest, "settings.cfg"));
-    const keep = (await this.settings()).saveBackups;
-    const all = (await this.host.listDir(root)).filter((e) => e.isDir).map((e) => e.name).sort().reverse();
-    for (const old of all.slice(keep)) await this.host.removeDir(join(root, old));
+    const out: SaveBackup[] = [];
+    for (const e of await this.host.listDir(root)) {
+      if (!e.isDir) continue;
+      const path = join(root, e.name);
+      const info = await this.readJson<Partial<SaveBackup> & { save?: string }>(join(path, BACKUP_INFO), {});
+      if (info.save !== STEAM_SAVE_DIR) continue; // the old separate modded save's backups: never restored into the real save
+      out.push({
+        name: e.name,
+        path,
+        made: String(info.made ?? ""),
+        reason: info.reason === "restore" ? "restore" : "launch",
+        first: info.first === true,
+        accounts: Array.isArray(info.accounts) ? info.accounts.map(String) : [],
+      });
+    }
+    return out.sort((a, b) => (a.name < b.name ? 1 : a.name > b.name ? -1 : 0));
+  }
+
+  /** Backs up the real save; null when there is nothing to back up yet (never played). */
+  async backupSave(reason: "launch" | "restore", spare = ""): Promise<string | null> {
+    const si = await this.saveInfo();
+    const parts = await this.saveParts(si.steamSave);
+    if (parts.accounts.length === 0) return null;
+    const root = join(await this.home(), "save_backups");
+    const first = (await this.saveBackups()).length === 0;
+    let name = stamp(this.host.now());
+    for (let i = 2; await this.host.exists(join(root, name)); i++) name = `${stamp(this.host.now())}-${i}`;
+    const dest = join(root, name);
+    for (const d of parts.dirs) await this.host.copyDir(join(si.steamSave, d), join(dest, d), false);
+    for (const f of parts.files) await this.host.copyFile(join(si.steamSave, f), join(dest, f));
+    await this.writeJson(join(dest, BACKUP_INFO), { save: STEAM_SAVE_DIR, made: this.host.now().toISOString(), reason, first, accounts: parts.accounts });
+    const rolling = (await this.saveBackups()).filter((b) => !b.first && b.name !== spare);
+    for (const old of rolling.slice(KEEP_BACKUPS)) await this.host.removeDir(old.path);
     return dest;
   }
 
-  /** "Reset modded save from Steam save": backs up the modded save, then copies the Steam save over it. */
-  async resetModdedSave(): Promise<string | null> {
-    const backup = await this.backupModdedSave();
+  /**
+   * Puts a backup back into the real save, after backing up what is there now.
+   * Sir Fallen must be closed. Returns the "before" backup, or why not.
+   */
+  async restoreSaveBackup(name: string): Promise<{ restored: number; before: string | null } | string> {
+    if (await this.host.isProcessRunning(GAME_EXE)) return "Close Sir Fallen first.";
+    const b = (await this.saveBackups()).find((x) => x.name === name);
+    if (!b) return "That backup isn't there any more.";
+    const before = await this.backupSave("restore", name);
+    const restored = await this.host.restoreSave(b.path);
+    return { restored, before };
+  }
+
+  /**
+   * A warning when an account's save is much smaller than in the newest backup
+   * (or gone): a sign it was wiped. Asked before Launch; "" when it looks fine.
+   */
+  async saveLooksWiped(): Promise<string> {
+    const newest = (await this.saveBackups())[0];
+    if (!newest) return "";
     const si = await this.saveInfo();
-    for (const acc of si.moddedAccounts) await this.host.removeDir(join(si.modded, acc));
-    await this.seedModdedSave();
-    return backup;
+    for (const acc of newest.accounts) {
+      const size = async (dir: string) => (await this.host.listDir(join(dir, acc))).find((e) => !e.isDir && e.name === "game_save_data.dat")?.size ?? 0;
+      const was = await size(newest.path);
+      const now = await size(si.steamSave);
+      if (was > 4096 && now < was / 2) return `Your save is much smaller than at your last Launch (${Math.round(was / 1024)} KB then, ${Math.round(now / 1024)} KB now). It may have been wiped.`;
+    }
+    return "";
   }
 
   /** Brings the standalone Level Editor's levels, art, TAS movies and online name over (never its game progress). */
@@ -387,7 +450,7 @@ export class Manager {
     const items: string[] = [];
     for (const e of await this.host.listDir(si.standaloneLE)) {
       const src = join(si.standaloneLE, e.name);
-      const dst = join(si.modded, e.name);
+      const dst = join(si.modsData, e.name);
       if (e.isDir && ["le_levels", "le_cache", "custom_art", "tas"].includes(e.name)) {
         copied += await this.host.copyDir(src, dst, true);
         items.push(e.name + "\\");
@@ -883,10 +946,8 @@ export class Manager {
     const runtime = buildId === game.buildId ? await this.ensureRuntime(game, onStep) : await this.runtimeDir(buildId);
     if (buildId !== game.buildId) await this.writeLoader(runtime);
 
-    onStep("Backing up the modded save");
-    const seeded = await this.seedModdedSave();
-    if (seeded.length) notes.push(`Made your modded save from a copy of your Steam save (${seeded.join(", ")}).`);
-    else await this.backupModdedSave();
+    onStep("Backing up your save");
+    await this.backupSave("launch");
 
     const vanilla = [...VANILLA_AUTOLOADS, ...(await this.learnedAutoloads(buildId))];
     const cfgMods = resolved.order.map((a) => ({ id: a.id, autoloads: a.manifest.autoloads ?? [], extensions: a.manifest.extensions ?? [] }));
@@ -898,6 +959,10 @@ export class Manager {
       profile: profile.name,
       edition: this.edition.name,
       user_dir: this.edition.moddedDir,
+      // the game's own save is the player's real one; achievements and stats
+      // reach Steam (not in assisted runs); leaderboards stay off
+      game_save: STEAM_SAVE_DIR,
+      steam_progress: true,
       game_build: buildId,
       server: serverBase(await this.settings(), this.edition),
       mods,

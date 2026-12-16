@@ -653,3 +653,22 @@ dialog .actions {
 .section .actions + h2 {
   margin-top: 20px;
 }
+
+/* Settings > Save backups */
+.backups {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.backups li {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.backups li a {
+  margin-left: auto;
+}

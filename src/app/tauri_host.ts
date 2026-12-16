@@ -37,6 +37,9 @@ export class TauriHost implements Host {
   removeDir(path: string) {
     return invoke<void>("remove_dir", { path });
   }
+  restoreSave(backupDir: string) {
+    return invoke<number>("restore_save", { backup: backupDir });
+  }
   removeFile(path: string) {
     return invoke<void>("remove_file", { path });
   }

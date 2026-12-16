@@ -3,10 +3,12 @@
 //!
 //! One rule is enforced here as well, whatever the UI asks for: the manager only
 //! ever WRITES inside its own folder in %LOCALAPPDATA% (runtime copies, mods,
-//! backups) and the modded save in %APPDATA%. Their names come from the edition
-//! (edition.rs): SirFallenModsNext / SirFallenModdedNext in the next edition,
-//! SirFallenMods / SirFallenModded in the live one. The Steam game folder and
-//! the Steam save (%APPDATA%\SirFallen) are read-only to it.
+//! save backups) and the mods' data folder in %APPDATA%. Their names come from
+//! the edition (edition.rs): SirFallenModsNext / SirFallenModdedNext in the next
+//! edition, SirFallenMods / SirFallenModded in the live one. The Steam game
+//! folder is read-only to it. The player's real save (%APPDATA%\SirFallen),
+//! which modded play uses, is read-only too, except for one command:
+//! restore_save puts one of the manager's own backups back, and nothing else.
 
 mod edition;
 
@@ -37,6 +39,9 @@ fn norm(p: &str) -> String {
     }
     s
 }
+
+/// The real save, in %APPDATA% (restore_save is the only write there).
+const SAVE_DIR: &str = "SirFallen";
 
 /// The only places the manager may write (the edition's folders).
 fn write_roots() -> Vec<String> {
@@ -426,6 +431,70 @@ async fn download(url: String, dest: String, headers: HashMap<String, String>, m
     }
 }
 
+/// Is this one of the manager's own save backups: <home>\save_backups\<name>?
+fn backup_dir_ok(backup: &str) -> bool {
+    let local = match std::env::var("LOCALAPPDATA") {
+        Ok(l) => l,
+        Err(_) => return false,
+    };
+    let root = norm(&format!("{}\\{}\\save_backups", local, edition::home_dir_name()));
+    let b = norm(backup);
+    if b.contains("..") || !b.starts_with(&(root.clone() + "\\")) {
+        return false;
+    }
+    let name = &b[root.len() + 1..];
+    !name.is_empty() && !name.contains('\\')
+}
+
+/// Which entries of a backup a restore puts back: account folders (digits),
+/// custom_player_texture\ and settings.cfg.
+fn save_part(name: &str, is_dir: bool) -> bool {
+    if is_dir {
+        (!name.is_empty() && name.chars().all(|c| c.is_ascii_digit())) || name == "custom_player_texture"
+    } else {
+        name == "settings.cfg"
+    }
+}
+
+/// Puts one of the manager's save backups back into the real save
+/// (%APPDATA%\SirFallen): each account folder in it replaces the save's, then
+/// custom_player_texture\ and settings.cfg. Nothing else is written there, and
+/// never while the game runs. The page backs the save up first.
+#[tauri::command]
+fn restore_save(backup: String) -> Res<u32> {
+    if !backup_dir_ok(&backup) {
+        return Err(format!("not one of the manager's save backups: {}", backup));
+    }
+    if is_process_running("sir_fallen.exe".into()) {
+        return Err("Close Sir Fallen first.".into());
+    }
+    let appdata = std::env::var("APPDATA").map_err(err)?;
+    let save = PathBuf::from(format!("{}\\{}", appdata, SAVE_DIR));
+    fs::create_dir_all(&save).map_err(err)?;
+    let mut n = 0;
+    for e in fs::read_dir(&backup).map_err(err)?.flatten() {
+        let ft = e.file_type().map_err(err)?;
+        if ft.is_symlink() {
+            continue;
+        }
+        let name = e.file_name().to_string_lossy().to_string();
+        if !save_part(&name, ft.is_dir()) {
+            continue;
+        }
+        let dst = save.join(&name);
+        if ft.is_dir() {
+            if dst.exists() {
+                fs::remove_dir_all(&dst).map_err(err)?;
+            }
+            copy_dir_rec(&e.path(), &dst, false, &mut n)?;
+        } else {
+            fs::copy(e.path(), &dst).map_err(err)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
 #[tauri::command]
 fn is_process_running(exe_name: String) -> bool {
     let mut cmd = Command::new("tasklist");
@@ -520,6 +589,7 @@ pub fn run() {
             copy_file,
             copy_dir,
             remove_dir,
+            restore_save,
             remove_file,
             sha256_file,
             http_get_text,
@@ -603,6 +673,27 @@ mod tests {
         ] {
             assert!(check_url(&reqwest::Url::parse(s).unwrap()).is_err(), "{}", s);
         }
+    }
+
+    #[test]
+    fn restore_only_from_own_backups() {
+        std::env::set_var("LOCALAPPDATA", "C:\\Users\\t\\AppData\\Local");
+        let root = format!("C:\\Users\\t\\AppData\\Local\\{}\\save_backups", edition::home_dir_name());
+        assert!(backup_dir_ok(&format!("{}\\20261205_120000", root)));
+        assert!(!backup_dir_ok(&root));
+        assert!(!backup_dir_ok(&format!("{}\\a\\b", root)));
+        assert!(!backup_dir_ok(&format!("{}\\..\\x", root)));
+        assert!(!backup_dir_ok("C:\\Users\\t\\AppData\\Roaming\\SirFallen\\7656"));
+        assert!(!backup_dir_ok("C:\\Users\\t\\AppData\\Local\\SirFallenMods\\save_backups\\x") || edition::is_live());
+        assert!(save_part("76561198330961235", true));
+        assert!(save_part("custom_player_texture", true));
+        assert!(save_part("settings.cfg", false));
+        assert!(!save_part("backup.json", false));
+        assert!(!save_part("logs", true));
+        assert!(!save_part("", true));
+        // the real save itself stays out of the general write guard
+        std::env::set_var("APPDATA", "C:\\Users\\t\\AppData\\Roaming");
+        assert!(check_write("C:\\Users\\t\\AppData\\Roaming\\SirFallen\\7656\\game_save_data.dat").is_err());
     }
 
     /// The next edition (the default) must never write where the live manager
