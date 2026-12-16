@@ -5,12 +5,12 @@
   "versions": [
     {
       "version": "1.0.0",
-      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-      "size": 0,
+      "sha256": "a34a87aabfae3a067ca8bb49483c03898787ba024aaa398f77111778183b3aae",
+      "size": 7014,
       "urls": [
         "https://github.com/sir-fallen-modded/sir-fallen-practice/releases/download/v1.0.0/practice-1.0.0.zip"
       ],
-      "commit": "0000000000000000000000000000000000000000",
+      "commit": "a8e7d6015a62c2e3e7ab5330be7e897241488e7f",
       "tag": "v1.0.0",
       "manifest": {
         "manifest": 2,
@@ -119,13 +119,15 @@
               ]
             }
           ]
-        }
+        },
+        "built": "2026-12-16"
       },
-      "changelog": "- Practice mode, dev mode and the speed readouts from the level editor build, as their own mod.\n- The FPS counter moved to the Uncapped FPS mod (Settings > Display > Show FPS).\n- Public version (still 1.0.0): manifest 2. Practice tells Mod API what it does\n  through the SF API: a mode (runs are assisted, it owns the keyboard) and the\n  respawn handler for the practice checkpoint. It claims the ` key\n  (`dev_console_key`) and reserves the `countdown` keys (C) itself, instead of\n  the old `practice_keys` / `tas_keys` flags. It spots the TAS through the SF\n  API instead of naming its autoload, and stands down while the level editor\n  is open (it used to be switched off by the level editor).\n- `sync.json` (the friends-test copy rules from the level editor fork) is gone:\n  this repo is the source now. It is in the git history.",
+      "changelog": "- First public release.\n- Practice mode (`): place a checkpoint anywhere, respawn at it with Ctrl, and change the max speed with the scroll wheel.\n- Teleport mode (N): go through the level's checkpoints with Left and Right.\n- Speed readouts on screen; H hides them.\n- Runs with practice or teleport mode on never count toward progress, achievements or leaderboards.",
       "scan_allow": [],
-      "reviewed_by": [],
-      "reviewed_at": "",
-      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit, repo/source (real org) and the built zip's manifest (sfmod build adds built, depth and vanilla_methods), then remove this field."
+      "reviewed_by": [
+        "frogorian"
+      ],
+      "reviewed_at": "2026-12-16"
     }
   ]
 }

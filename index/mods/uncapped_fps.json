@@ -5,12 +5,12 @@
   "versions": [
     {
       "version": "1.0.0",
-      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
-      "size": 0,
+      "sha256": "9021f42ec8261a70a7d072ff439e65fec50d40cf5f660f0f82ff780df8939cf7",
+      "size": 8482,
       "urls": [
         "https://github.com/sir-fallen-modded/sir-fallen-fps/releases/download/v1.0.0/uncapped_fps-1.0.0.zip"
       ],
-      "commit": "0000000000000000000000000000000000000000",
+      "commit": "f6e80b1a715f354dcfd2056b6280b7784c6ab1b5",
       "tag": "v1.0.0",
       "manifest": {
         "manifest": 2,
@@ -54,16 +54,18 @@
         },
         "help": {
           "about": [
-            "Play at up to 480 FPS. The physics stays the same, and jumps start the moment you press.",
+            "Play at up to 480 FPS. The physics and the jump timing stay exactly as at 60.",
             "Settings > Display: Frame Rate (60 is the normal game) and Show FPS (H hides it)."
           ]
-        }
+        },
+        "built": "2026-12-16"
       },
-      "changelog": "- First release: Frame Rate (60 to 480, or Monitor) and Show FPS in Settings > Display.\n- Above 60, sub-tick: the game's 60 Hz rules, drawn at your frame rate, with jumps starting when you press.\n- Public version (still 1.0.0): manifest 2. The sub-tick engine is part of this\n  mod now (it was in Mod API). The mod owns the player's physics tick through the\n  SF API (claim `player_tick`). Spots the TAS through the SF API instead of\n  naming its autoload.",
+      "changelog": "- First public release.\n- Frame Rate (60 to 480, or your monitor's) and Show FPS in Settings > Display.\n- Above 60 FPS the game keeps its 60 Hz rules, so jumps, springs and wall jumps work exactly as in the normal game.",
       "scan_allow": [],
-      "reviewed_by": [],
-      "reviewed_at": "",
-      "todo": "Placeholder until the GitHub repo and a v1.0.0 release exist. Fill in sha256, size, urls, commit, repo/source (real org) and the built zip's manifest (sfmod build adds built, depth and vanilla_methods), then remove this field."
+      "reviewed_by": [
+        "frogorian"
+      ],
+      "reviewed_at": "2026-12-16"
     }
   ]
 }
