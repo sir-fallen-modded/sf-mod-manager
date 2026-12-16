@@ -18,7 +18,7 @@
         "name": "Practice",
         "version": "1.0.0",
         "type": "code",
-        "description": "Adds practice tools: practice mode (` key: place checkpoints anywhere, scroll wheel to change max speed) and teleport mode (Alt key: use the arrow keys to teleport to checkpoints).",
+        "description": "Adds practice tools: practice mode (` key: place checkpoints anywhere, scroll wheel to change max speed) and teleport mode (N key: use the arrow keys to teleport to checkpoints).",
         "authors": [
           "Frogorian"
         ],
@@ -100,7 +100,7 @@
               "title": "Teleport mode",
               "rows": [
                 [
-                  "Alt",
+                  "N",
                   "Turn teleport mode on or off"
                 ],
                 [
