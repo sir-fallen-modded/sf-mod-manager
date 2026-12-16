@@ -21,9 +21,17 @@ export class TauriHost implements Host {
   writeText(path: string, text: string) {
     return invoke<void>("write_text", { path, text });
   }
-  writeBytes(path: string, data: Uint8Array) {
-    // the raw body, not a JSON array of numbers (dev-folder zips can be big)
-    return invoke<void>("write_bytes_raw", data, { headers: { "sf-path": encodeURIComponent(path) } });
+  async writeBytes(path: string, data: Uint8Array) {
+    // The raw body, not a JSON array of numbers (dev-folder zips can be big).
+    // When the page can't reach Tauri's IPC channel, Tauri falls back to
+    // postMessage, which turns the body into JSON: then write_bytes_raw refuses
+    // it, and the plain JSON command does the write instead.
+    try {
+      await invoke<void>("write_bytes_raw", data, { headers: { "sf-path": encodeURIComponent(path) } });
+    } catch (e) {
+      if (!String(e).includes("needs a raw body")) throw e;
+      await invoke<void>("write_bytes", { path, data: Array.from(data) });
+    }
   }
   async readBytes(path: string) {
     return new Uint8Array(await invoke<ArrayBuffer>("read_bytes", { path }));
