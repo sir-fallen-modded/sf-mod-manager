@@ -346,6 +346,12 @@ def compare_with_base(rep, mid, mf, base_mf):
         rep.err(where, "versions were removed (only appending is allowed; revoke a version instead)")
     for i in range(min(len(old), len(new))):
         a, b = old[i], new[i]
+        # A placeholder (todo) was never released or put in the index: it may
+        # change freely, and filling it in counts as a new version.
+        if a.get("todo"):
+            if not b.get("todo"):
+                todo.append((i, list(b.get("urls", []))))
+            continue
         changed = sorted(k for k in set(a) | set(b) if k not in indexlib.MUTABLE_VERSION_FIELDS
                          and a.get(k) != b.get(k))
         if changed:

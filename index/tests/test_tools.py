@@ -368,6 +368,17 @@ class Validate(unittest.TestCase):
         base = self.base_and_head({"goodmod": mod_file("goodmod", [v])}, {"goodmod": mod_file("goodmod", [changed])})
         self.assertTrue(has(run(self.root, base=base, zips=self.zips).errors, "merged version changed", "changelog"))
 
+    def test_placeholder_may_change_until_filled_in(self):
+        ph = make_release(self.zips, todo="placeholder")
+        ph2 = dict(ph, changelog="Teleport mode is on N now.")
+        base = self.base_and_head({"goodmod": mod_file("goodmod", [ph])}, {"goodmod": mod_file("goodmod", [ph2])})
+        self.assertFalse(has(run(self.root, base=base, zips=self.zips).errors, "merged version changed"))
+        filled = make_release(self.zips)
+        base = self.base_and_head({"goodmod": mod_file("goodmod", [ph])}, {"goodmod": mod_file("goodmod", [filled])})
+        rep = run(self.root, base=base, zips=self.zips)
+        self.assertFalse(has(rep.errors, "merged version changed"), rep.text())
+        self.assertEqual(len([n for n in rep.notes if "sfscan" in n]), 1)   # checked like a new version
+
     def test_mutable_fields_and_append(self):
         v = make_release(self.zips)
         v2 = dict(v, urls=v["urls"] + ["https://mirror.example/goodmod.zip"], reviewed_at="2026-12-12")
