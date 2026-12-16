@@ -332,6 +332,35 @@ fn check_url(u: &reqwest::Url) -> Res<()> {
     Ok(())
 }
 
+/// A network error the player can act on: what went wrong, the host (not the
+/// whole address: download links can be signed and very long) and every cause
+/// underneath, e.g. "couldn't connect to example.com: ... dns error: No such
+/// host is known." reqwest's own message stops at "error sending request".
+fn net_err(e: reqwest::Error) -> String {
+    let host = e.url().and_then(|u| u.host_str()).unwrap_or("the server").to_string();
+    let what = if e.is_timeout() {
+        "timed out talking to"
+    } else if e.is_connect() {
+        "couldn't connect to"
+    } else {
+        "the request failed at"
+    };
+    let e = e.without_url();
+    let mut causes: Vec<String> = Vec::new();
+    let mut cur: Option<&dyn std::error::Error> = std::error::Error::source(&e);
+    while let Some(c) = cur {
+        let m = c.to_string();
+        if !m.is_empty() && !causes.iter().any(|x| x.contains(&m)) {
+            causes.push(m);
+        }
+        cur = c.source();
+    }
+    if causes.is_empty() {
+        causes.push(e.to_string());
+    }
+    format!("{} {}: {}", what, host, causes.join(": "))
+}
+
 fn same_origin(a: &reqwest::Url, b: &reqwest::Url) -> bool {
     a.scheme() == b.scheme()
         && a.host_str().map(|h| h.to_ascii_lowercase()) == b.host_str().map(|h| h.to_ascii_lowercase())
@@ -353,7 +382,7 @@ async fn get_following(url: &str, headers: &HashMap<String, String>) -> Res<reqw
                 req = req.header(k.as_str(), v.as_str());
             }
         }
-        let r = req.send().await.map_err(err)?;
+        let r = req.send().await.map_err(net_err)?;
         if r.status().is_redirection() {
             if let Some(loc) = r.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()) {
                 cur = cur.join(loc).map_err(err)?;
@@ -373,7 +402,7 @@ async fn http_get_text(url: String, headers: HashMap<String, String>) -> Res<Htt
     let mut r = get_following(&url, &headers).await?;
     let status = r.status().as_u16();
     let mut body: Vec<u8> = Vec::new();
-    while let Some(chunk) = r.chunk().await.map_err(err)? {
+    while let Some(chunk) = r.chunk().await.map_err(net_err)? {
         if body.len() + chunk.len() > MAX_TEXT {
             return Err(format!("the answer from {} is over {} MB", url, MAX_TEXT >> 20));
         }
@@ -407,7 +436,7 @@ async fn download(url: String, dest: String, headers: HashMap<String, String>, m
         let mut f = fs::File::create(&tmp).map_err(err)?;
         let mut h = Sha256::new();
         let mut size: u64 = 0;
-        while let Some(chunk) = r.chunk().await.map_err(err)? {
+        while let Some(chunk) = r.chunk().await.map_err(net_err)? {
             size += chunk.len() as u64;
             if let Some(max) = max_bytes {
                 if size > max {
@@ -678,6 +707,16 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn network_errors_name_the_host_and_the_cause() {
+        // nothing listens on port 1: a real failed connection, no network needed
+        let e = tauri::async_runtime::block_on(get_following("http://127.0.0.1:1/blob?sig=very-long-signed-part", &HashMap::new())).unwrap_err();
+        assert!(e.starts_with("couldn't connect to 127.0.0.1: "), "{}", e);
+        assert!(!e.contains("sig="), "{}", e);
+        assert!(e.len() > "couldn't connect to 127.0.0.1: ".len() + 5, "{}", e);
+        println!("{}", e);
+    }
 
     #[test]
     fn write_guard() {
