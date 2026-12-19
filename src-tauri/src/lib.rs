@@ -612,7 +612,7 @@ fn open_path(path: String) -> Res<()> {
 }
 
 /// When this build was made (unix seconds), from SF_BUILD_TIME, which
-/// scripts/release.ps1 sets. 0 in a dev build: every published release is newer.
+/// scripts/release.ps1 sets. 0 in a dev build.
 fn build_time() -> i64 {
     option_env!("SF_BUILD_TIME").and_then(|s| s.trim().parse().ok()).unwrap_or(0)
 }
@@ -646,19 +646,11 @@ pub fn run() {
     // the live edition only: the next edition has no updater at all (no plugin,
     // no endpoints; tauri.conf.json has no updater section).
     // It only installs what carries the signature of the pubkey in
-    // tauri.live.conf.json. Newer means a higher version, or the same version
-    // built later: while friends test, everything stays 1.0.0 and each release
-    // is told apart by its build time (pub_date in latest.json = SF_BUILD_TIME).
+    // tauri.live.conf.json, and only a higher version (the plugin's default
+    // comparison). Every release gets a new version (sf-sdk docs/VERSIONING.md);
+    // until 1.0.0, a same-version build made later counted as newer too.
     if edition::is_live() {
-        builder = builder.plugin(
-            tauri_plugin_updater::Builder::new()
-                .default_version_comparator(|current, update| {
-                    update.version > current
-                        || (update.version == current
-                            && update.pub_date.map(|d| d.unix_timestamp()).unwrap_or(0) > build_time())
-                })
-                .build(),
-        );
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
     builder
         .invoke_handler(tauri::generate_handler![

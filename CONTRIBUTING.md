@@ -23,7 +23,8 @@ What's special here:
   (`h()` in `src/app/main.ts`), never in as raw HTML.
 - Before a pull request: `npm test`, `npm run typecheck`, and
   `cargo test` in `src-tauri` if you changed Rust.
-- Don't change version numbers (everything is `1.0.0` until the public release).
-  Add notes under `## 1.0.0` in `CHANGELOG.md`.
+- Don't change version numbers in a pull request: they're raised when a
+  release is made ([VERSIONING.md](https://github.com/sir-fallen-modded/sf-sdk/blob/main/docs/VERSIONING.md)). Add notes under
+  `## Unreleased` at the top of `CHANGELOG.md`.
 
 Frogorian reviews and merges every pull request for now.

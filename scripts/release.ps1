@@ -12,11 +12,11 @@
 #
 # Every build is stamped with its build time (SF_BUILD_TIME, built into the
 # manager, and build_time.txt next to the installer for publish-manager).
-# Installed managers take a release with a higher version, or the same version
-# built later. While friends test, everything stays 1.0.0: just build and
-# publish. (For a new version: raise it in package.json, src-tauri\Cargo.toml
-# and src-tauri\tauri.conf.json, all three the same, with a "## <version>"
-# section in CHANGELOG.md.)
+# Installed managers only take a higher version (1.0.0 also took the same
+# version built later), so every release gets a new one: raise it in
+# package.json, src-tauri\Cargo.toml and src-tauri\tauri.conf.json, all three
+# the same, with a "## <version>" section in CHANGELOG.md. This script refuses a
+# version that is already tagged; tag v<version> after publishing.
 #
 # The updater key: ..\sf-sdk\keys\manager_updater.key. At launch that must be
 # Frogorian's current updater key (its public half is in tauri.live.conf.json), so
@@ -48,6 +48,8 @@ $pkg = (Get-Content (Join-Path $root "package.json") -Raw | ConvertFrom-Json).ve
 $cargo = (Select-String -Path (Join-Path $root "src-tauri\Cargo.toml") -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
 if ($pkg -ne $ver -or $cargo -ne $ver) { throw "Versions differ: tauri.conf.json $ver, package.json $pkg, Cargo.toml $cargo. Make them the same." }
 if (-not (Select-String -Path (Join-Path $root "CHANGELOG.md") -Pattern "^## $([regex]::Escape($ver))\b" -Quiet)) { throw "CHANGELOG.md has no '## $ver' section (it's the update's notes)." }
+# A released version never changes (..\sf-sdk\docs\VERSIONING.md). The tag v<version> is made after publishing.
+if (git -C $root tag --list "v$ver") { throw "v$ver is already released (git tag v$ver): raise the version in package.json, src-tauri\tauri.conf.json and src-tauri\Cargo.toml, and add a '## <version>' section to CHANGELOG.md." }
 
 $env:TAURI_SIGNING_PRIVATE_KEY = Get-Content $key -Raw
 if ($NoPassword) {
