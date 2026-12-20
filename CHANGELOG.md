@@ -4,7 +4,6 @@ Each section is the update's notes: `sfmod publish-manager` sends the one for
 the version being published.
 
 ## Unreleased
-- New app icon in the taskbar, the window and the installer.
 - Updates install only when they have a higher version.
 
 ## 1.0.0
