@@ -3,7 +3,10 @@
 Each section is the update's notes: `sfmod publish-manager` sends the one for
 the version being published.
 
-## Unreleased
+## 1.0.1
+- Sir Fallen Mod API 1.1.0, which Level Editor 1.1.0 needs: random cannon ranges,
+  working jumpable cannonballs, and moving slope platforms that no longer turn invisible.
+- When a download fails, the message says why.
 - Updates install only when they have a higher version.
 
 ## 1.0.0

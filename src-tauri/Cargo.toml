@@ -1,6 +1,6 @@
 [package]
 name = "sf-mod-manager"
-version = "1.0.0"
+version = "1.0.1"
 description = "Sir Fallen Mod Manager"
 edition = "2021"
 

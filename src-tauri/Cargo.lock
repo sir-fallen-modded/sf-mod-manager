@@ -3509,7 +3509,7 @@ dependencies = [
 
 [[package]]
 name = "sf-mod-manager"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "hex",
  "reqwest 0.12.28",

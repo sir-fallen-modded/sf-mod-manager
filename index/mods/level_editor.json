@@ -186,6 +186,190 @@
         "frogorian"
       ],
       "reviewed_at": "2026-12-16"
+    },
+    {
+      "version": "1.1.0",
+      "sha256": "a62cebca9c7cb79738f9e86c1bf7f798102b2416348d8f6ec6098f1c9b32f52e",
+      "size": 256586,
+      "urls": [
+        "https://github.com/sir-fallen-modded/sir-fallen-level-editor/releases/download/v1.1.0/level_editor-1.1.0.zip"
+      ],
+      "commit": "d3d83933369f35c7b7d089556b4b7e9ad5ba89f3",
+      "tag": "v1.1.0",
+      "manifest": {
+        "manifest": 2,
+        "id": "level_editor",
+        "name": "Level Editor",
+        "version": "1.1.0",
+        "type": "code",
+        "description": "Build your own levels, play them, and share them online: Browse, likes and comments, leaderboards per level. Opens from the pause menu.",
+        "authors": [
+          "Frogorian"
+        ],
+        "licence": "MIT",
+        "source": "https://github.com/sir-fallen-modded/sir-fallen-level-editor",
+        "sf_api": 2,
+        "game_builds": [
+          "25522898"
+        ],
+        "requires": {
+          "modapi": ">=1.1.0"
+        },
+        "conflicts": [],
+        "load_after": [],
+        "load_before": [],
+        "autoloads": [
+          {
+            "name": "SFLevelEditorBoards",
+            "path": "res://sfmods/level_editor/le_boards.gd"
+          }
+        ],
+        "extensions": [],
+        "hooks": [
+          "pause_button",
+          "board_provider",
+          "exclusive"
+        ],
+        "claims": [],
+        "reserved_actions": [],
+        "flags": {},
+        "help": {
+          "about": [
+            "Build your own levels, play them and share them online.",
+            "Pick Level Editor in the pause menu. That opens the level select screen, where you can start a new level, edit one of yours, or browse and play levels other players have shared. Shared levels have likes, comments and their own leaderboards."
+          ],
+          "keys": [
+            {
+              "title": "Editing",
+              "rows": [
+                [
+                  "Left click",
+                  "Select, paint or place"
+                ],
+                [
+                  "Right click",
+                  "Erase"
+                ],
+                [
+                  "1 to 5",
+                  "Select, Terrain, Objects, Presets, Art"
+                ],
+                [
+                  "Middle drag, WASD",
+                  "Move the view"
+                ],
+                [
+                  "Mouse wheel",
+                  "Zoom"
+                ],
+                [
+                  "R / Q and E",
+                  "Turn a quarter / turn smoothly"
+                ],
+                [
+                  "F / V",
+                  "Mirror / flip upside down"
+                ],
+                [
+                  "B",
+                  "Swap a block and its background"
+                ],
+                [
+                  "X",
+                  "Blocks and slopes of the same style"
+                ],
+                [
+                  "N / Shift + N",
+                  "Hidden wall on or off / show or hide hidden walls"
+                ],
+                [
+                  "G",
+                  "Next grid snap size"
+                ],
+                [
+                  "H",
+                  "Show or hide hitboxes"
+                ],
+                [
+                  "Ctrl + C / V / X / D",
+                  "Copy / paste / cut / duplicate"
+                ],
+                [
+                  "Del",
+                  "Delete the selection"
+                ],
+                [
+                  "Ctrl + Z / Ctrl + Y",
+                  "Undo / redo"
+                ],
+                [
+                  "Ctrl + S",
+                  "Save"
+                ],
+                [
+                  "Esc",
+                  "Back to Select, clear the selection"
+                ]
+              ]
+            },
+            {
+              "title": "Playing your level",
+              "rows": [
+                [
+                  "` or F5",
+                  "Play from here (` or Esc to stop)"
+                ],
+                [
+                  "F6",
+                  "Play and save"
+                ],
+                [
+                  "C",
+                  "Clear the trail"
+                ],
+                [
+                  "Right click",
+                  "The game's own camera view on or off"
+                ]
+              ]
+            },
+            {
+              "title": "More",
+              "rows": [
+                [
+                  "Controls button",
+                  "The full list, inside the editor"
+                ]
+              ]
+            }
+          ]
+        },
+        "config": {
+          "_doc": "Shown by the manager as this mod's settings.",
+          "import_from_standalone": {
+            "type": "action",
+            "label": "Import levels from the standalone Level Editor"
+          }
+        },
+        "built": "2026-12-23"
+      },
+      "changelog": "Needs mod manager 1.0.1 or newer (it updates itself when it starts).\n- Moving Platform and Moving Slope Platform: turn spikes on or off for each side. This replaces the separate spike platform objects; levels that have them keep them.\n- Cannon: a random or fixed time between shots and ball speed, with your own ranges. Ice cannons look like ice cannons in the editor.\n- Jumpable cannonballs work now: they are dark blue, and you can bounce off the top. The sides and bottom still kill.\n- Rooms: the side walls are made of single blocks, so you can take some out for a doorway. Click or drag a room's edge to select or move it, and drag the square handles to resize it.\n- Barriers can be dragged out in a row.\n- Hidden walls stay hidden when you move, turn, copy, paste or save them as a preset.\n- Selection boxes fit what you see, and objects snap to the middle of blocks. The grid snap size is remembered.\n- Moving walls carry the knight.\n- Fixed: a Moving Slope Platform could be invisible when playing.",
+      "scan_allow": [
+        {
+          "key": "net.http:level_editor/level_select.gd:*",
+          "by": "frogorian",
+          "why": "Browse tab: lists, downloads, uploads, likes, comments and times, only to the mod manager's level server (ModAPI.server_url(), le_online.gd)."
+        },
+        {
+          "key": "net.http:sfmods/level_editor/le_boards.gd:*",
+          "by": "frogorian",
+          "why": "Leaderboards of shared levels, on the same level server (ModAPI.server_url())."
+        }
+      ],
+      "reviewed_by": [
+        "frogorian"
+      ],
+      "reviewed_at": "2026-12-23"
     }
   ]
 }
