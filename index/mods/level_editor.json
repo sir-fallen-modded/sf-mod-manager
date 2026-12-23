@@ -370,6 +370,190 @@
         "frogorian"
       ],
       "reviewed_at": "2026-12-23"
+    },
+    {
+      "version": "1.1.1",
+      "sha256": "ccd95761a70276ca20e9798a4784160e809e51b0fb55ee04232f432ab23cff98",
+      "size": 257173,
+      "urls": [
+        "https://github.com/sir-fallen-modded/sir-fallen-level-editor/releases/download/v1.1.1/level_editor-1.1.1.zip"
+      ],
+      "commit": "639e0f55c1ee59efbe96b2fbf594c4b6bdd10551",
+      "tag": "v1.1.1",
+      "manifest": {
+        "manifest": 2,
+        "id": "level_editor",
+        "name": "Level Editor",
+        "version": "1.1.1",
+        "type": "code",
+        "description": "Build your own levels, play them, and share them online: Browse, likes and comments, leaderboards per level. Opens from the pause menu.",
+        "authors": [
+          "Frogorian"
+        ],
+        "licence": "MIT",
+        "source": "https://github.com/sir-fallen-modded/sir-fallen-level-editor",
+        "sf_api": 2,
+        "game_builds": [
+          "25522898"
+        ],
+        "requires": {
+          "modapi": ">=1.1.0"
+        },
+        "conflicts": [],
+        "load_after": [],
+        "load_before": [],
+        "autoloads": [
+          {
+            "name": "SFLevelEditorBoards",
+            "path": "res://sfmods/level_editor/le_boards.gd"
+          }
+        ],
+        "extensions": [],
+        "hooks": [
+          "pause_button",
+          "board_provider",
+          "exclusive"
+        ],
+        "claims": [],
+        "reserved_actions": [],
+        "flags": {},
+        "help": {
+          "about": [
+            "Build your own levels, play them and share them online.",
+            "Pick Level Editor in the pause menu. That opens the level select screen, where you can start a new level, edit one of yours, or browse and play levels other players have shared. Shared levels have likes, comments and their own leaderboards."
+          ],
+          "keys": [
+            {
+              "title": "Editing",
+              "rows": [
+                [
+                  "Left click",
+                  "Select, paint or place"
+                ],
+                [
+                  "Right click",
+                  "Erase"
+                ],
+                [
+                  "1 to 5",
+                  "Select, Terrain, Objects, Presets, Art"
+                ],
+                [
+                  "Middle drag, WASD",
+                  "Move the view"
+                ],
+                [
+                  "Mouse wheel",
+                  "Zoom"
+                ],
+                [
+                  "R / Q and E",
+                  "Turn a quarter / turn smoothly"
+                ],
+                [
+                  "F / V",
+                  "Mirror / flip upside down"
+                ],
+                [
+                  "B",
+                  "Swap a block and its background"
+                ],
+                [
+                  "X",
+                  "Blocks and slopes of the same style"
+                ],
+                [
+                  "N / Shift + N",
+                  "Hidden wall on or off / show or hide hidden walls"
+                ],
+                [
+                  "G",
+                  "Next grid snap size"
+                ],
+                [
+                  "H",
+                  "Show or hide hitboxes"
+                ],
+                [
+                  "Ctrl + C / V / X / D",
+                  "Copy / paste / cut / duplicate"
+                ],
+                [
+                  "Del",
+                  "Delete the selection"
+                ],
+                [
+                  "Ctrl + Z / Ctrl + Y",
+                  "Undo / redo"
+                ],
+                [
+                  "Ctrl + S",
+                  "Save"
+                ],
+                [
+                  "Esc",
+                  "Back to Select, clear the selection"
+                ]
+              ]
+            },
+            {
+              "title": "Playing your level",
+              "rows": [
+                [
+                  "` or F5",
+                  "Play from here (` or Esc to stop)"
+                ],
+                [
+                  "F6",
+                  "Play and save"
+                ],
+                [
+                  "C",
+                  "Clear the trail"
+                ],
+                [
+                  "Right click",
+                  "The game's own camera view on or off"
+                ]
+              ]
+            },
+            {
+              "title": "More",
+              "rows": [
+                [
+                  "Controls button",
+                  "The full list, inside the editor"
+                ]
+              ]
+            }
+          ]
+        },
+        "config": {
+          "_doc": "Shown by the manager as this mod's settings.",
+          "import_from_standalone": {
+            "type": "action",
+            "label": "Import levels from the standalone Level Editor"
+          }
+        },
+        "built": "2026-12-23"
+      },
+      "changelog": "- Fixed: levels made with the Level Editor mod couldn't be shared (\"has a kind of object levels can't have (Animation)\"). Levels you already made work too.",
+      "scan_allow": [
+        {
+          "key": "net.http:level_editor/level_select.gd:*",
+          "by": "frogorian",
+          "why": "Browse tab: lists, downloads, uploads, likes, comments and times, only to the mod manager's level server (ModAPI.server_url(), le_online.gd)."
+        },
+        {
+          "key": "net.http:sfmods/level_editor/le_boards.gd:*",
+          "by": "frogorian",
+          "why": "Leaderboards of shared levels, on the same level server (ModAPI.server_url())."
+        }
+      ],
+      "reviewed_by": [
+        "frogorian"
+      ],
+      "reviewed_at": "2026-12-23"
     }
   ]
 }
